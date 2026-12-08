@@ -1,0 +1,376 @@
+<Window
+    x:Class="GP32.Link.WinUI.Views.MainWindow"
+    x:Name="WindowRef"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:GP32.Link.WinUI.Views"
+    xmlns:vm="using:GP32.Link.WinUI.ViewModels">
+
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+
+    <Grid x:Name="Root" KeyboardAcceleratorPlacementMode="Hidden">
+        <Grid.DataContext>
+            <vm:MainViewModel/>
+        </Grid.DataContext>
+
+        <Grid.Resources>
+            <Style x:Key="CompactFileListItemStyle" TargetType="ListViewItem">
+                <Setter Property="MinHeight" Value="20"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            </Style>
+            <MenuFlyout x:Key="PcContextFlyout">
+                <MenuFlyoutItem Text="{Binding L[Ctx_Open]}" Click="CtxOpen_Click"/>
+                <MenuFlyoutItem Text="{Binding L[Ctx_Upload]}" Command="{Binding UploadCommand}"/>
+                <MenuFlyoutSeparator/>
+                <MenuFlyoutItem Text="{Binding L[Ctx_DeletePc]}" Click="CtxDeletePc_Click"/>
+            </MenuFlyout>
+            <MenuFlyout x:Key="Gp32ContextFlyout">
+                <MenuFlyoutItem Text="{Binding L[Ctx_Open]}" Click="CtxOpen_Click"/>
+                <MenuFlyoutItem Text="{Binding L[Ctx_Download]}" Command="{Binding DownloadCommand}"/>
+                <MenuFlyoutItem Text="{Binding L[Ctx_Run]}" Command="{Binding RunFileCommand}"/>
+                <MenuFlyoutSeparator/>
+                <MenuFlyoutItem Text="{Binding L[Ctx_NewFolder]}" Command="{Binding MkDirCommand}"/>
+                <MenuFlyoutItem Text="{Binding L[Ctx_Delete]}" Command="{Binding DeleteCommand}"/>
+                <MenuFlyoutSeparator/>
+                <MenuFlyoutItem Text="{Binding L[Menu_InfoSmc]}" Command="{Binding GetInfoCommand}"/>
+            </MenuFlyout>
+        </Grid.Resources>
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="32"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition x:Name="LogPanelRow" Height="150"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- App title (drag region for extended title bar) -->
+        <Border x:Name="AppTitleBorder" Grid.Row="0" Background="Transparent">
+            <TextBlock x:Name="AppTitle" Text="GP32 Link Studio" VerticalAlignment="Center" Margin="12,0,0,0"
+                       FontSize="12" Opacity="0.8"/>
+        </Border>
+
+        <!-- Menu bar -->
+        <MenuBar Grid.Row="1">
+            <MenuBarItem Title="{Binding L[Menu_File]}">
+                <MenuFlyoutItem Text="{Binding L[Menu_Connect]}" Command="{Binding ConnectCommand}"/>
+                <MenuFlyoutItem Text="{Binding L[Menu_Refresh]}" Command="{Binding RefreshGp32Command}"/>
+                <MenuFlyoutSeparator/>
+                <MenuFlyoutItem Text="{Binding L[Menu_Options]}" Click="Options_Click"/>
+                <MenuFlyoutItem Text="{Binding L[Menu_Exit]}" Click="Exit_Click"/>
+            </MenuBarItem>
+            <MenuBarItem Title="{Binding L[Menu_Gp32]}">
+                <MenuFlyoutItem Text="{Binding L[Menu_InfoSmc]}" Command="{Binding GetInfoCommand}"/>
+                <MenuFlyoutItem Text="{Binding L[Menu_Ids]}" Command="{Binding GetIdsCommand}"/>
+                <MenuFlyoutItem Text="{Binding L[Menu_Run]}" Command="{Binding RunFileCommand}"/>
+                <MenuFlyoutItem Text="{Binding L[Menu_EndLink]}" Command="{Binding EndLinkCommand}"/>
+                <MenuFlyoutSeparator/>
+                <ToggleMenuFlyoutItem Text="{Binding L[Menu_UsbDebug]}"
+                                       Visibility="{Binding UsbDebugMenuVisibility}"
+                                       IsChecked="{Binding UsbDebugLoggingEnabled, Mode=TwoWay}"/>
+            </MenuBarItem>
+            <MenuBarItem Title="{Binding L[Menu_Help]}">
+                <MenuFlyoutItem Text="{Binding L[Menu_About]}" Click="About_Click"/>
+            </MenuBarItem>
+        </MenuBar>
+
+        <!-- Toolbar (plain buttons) -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="2" Margin="4">
+            <Button Command="{Binding ConnectCommand}" ToolTipService.ToolTip="{Binding L[Tt_Connect]}">
+                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="🔌"/><TextBlock Text="{Binding L[Tb_Connect]}"/></StackPanel>
+            </Button>
+            <Button Command="{Binding RefreshGp32Command}" ToolTipService.ToolTip="{Binding L[Tt_Refresh]}">
+                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="🔄"/><TextBlock Text="{Binding L[Tb_Refresh]}"/></StackPanel>
+            </Button>
+            <Rectangle Width="1" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,2"/>
+            <Button Command="{Binding UploadCommand}" ToolTipService.ToolTip="{Binding L[Tt_Upload]}">
+                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="⬆"/><TextBlock Text="{Binding L[Tb_Upload]}"/></StackPanel>
+            </Button>
+            <Button Command="{Binding DownloadCommand}" ToolTipService.ToolTip="{Binding L[Tt_Download]}">
+                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="⬇"/><TextBlock Text="{Binding L[Tb_Download]}"/></StackPanel>
+            </Button>
+            <Rectangle Width="1" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,2"/>
+            <Button Command="{Binding MkDirCommand}" ToolTipService.ToolTip="{Binding L[Tt_NewFolder]}">
+                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="📁"/><TextBlock Text="{Binding L[Tb_NewFolder]}"/></StackPanel>
+            </Button>
+            <Button Command="{Binding DeleteCommand}" ToolTipService.ToolTip="{Binding L[Tt_Delete]}">
+                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="🗑"/><TextBlock Text="{Binding L[Tb_Delete]}"/></StackPanel>
+            </Button>
+            <Rectangle Width="1" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,2"/>
+            <Button Command="{Binding RunFileCommand}" ToolTipService.ToolTip="{Binding L[Tt_Run]}">
+                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="▶"/><TextBlock Text="{Binding L[Tb_Run]}"/></StackPanel>
+            </Button>
+            <Button Command="{Binding EndLinkCommand}" ToolTipService.ToolTip="{Binding L[Tt_End]}">
+                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="⏹"/><TextBlock Text="{Binding L[Tb_End]}"/></StackPanel>
+            </Button>
+            <Button Click="About_Click" ToolTipService.ToolTip="{Binding L[Menu_About]}">
+                <TextBlock Text="ℹ"/>
+            </Button>
+        </StackPanel>
+
+        <!-- Dual pane -->
+        <Grid Grid.Row="3" Margin="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="320"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="*" MinWidth="320"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- PC pane -->
+            <Border Grid.Column="0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Padding="8">
+                <Grid RowSpacing="6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE188;" VerticalAlignment="Center"/>
+                        <AutoSuggestBox Grid.Column="1" Text="{Binding PcCurrentPath, Mode=TwoWay}" PlaceholderText="{Binding L[Pane_PcPlaceholder]}"
+                                        QuerySubmitted="PcPath_QuerySubmitted"/>
+                    </Grid>
+                    <Border Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
+                        <Grid x:Name="PcHeaderGrid" Padding="4,1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=PcNameColumnWidth, Mode=TwoWay}"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=PcTypeColumnWidth, Mode=TwoWay}"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=PcSizeColumnWidth, Mode=TwoWay}"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=PcDateColumnWidth, Mode=TwoWay}"/>
+                            </Grid.ColumnDefinitions>
+                            <Rectangle Width="16" Height="1" Opacity="0"/>
+                            <TextBlock Grid.Column="1" Text="{Binding L[Col_Name]}" FontWeight="SemiBold" FontSize="12"/>
+                            <views:ResizeHandle Grid.Column="2" Background="Transparent"
+                                    PointerPressed="ColumnResizer_PointerPressed"
+                                    PointerMoved="ColumnResizer_PointerMoved"
+                                    PointerReleased="ColumnResizer_PointerReleased"
+                                    Tag="PcNameType">
+                                <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
+                            </views:ResizeHandle>
+                            <TextBlock Grid.Column="3" Text="{Binding L[Col_Type]}" FontWeight="SemiBold" FontSize="12"/>
+                            <views:ResizeHandle Grid.Column="4" Background="Transparent"
+                                    PointerPressed="ColumnResizer_PointerPressed"
+                                    PointerMoved="ColumnResizer_PointerMoved"
+                                    PointerReleased="ColumnResizer_PointerReleased"
+                                    Tag="PcTypeSize">
+                                <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
+                            </views:ResizeHandle>
+                            <TextBlock Grid.Column="5" Text="{Binding L[Col_Size]}" FontWeight="SemiBold" FontSize="12"/>
+                            <views:ResizeHandle Grid.Column="6" Background="Transparent"
+                                    PointerPressed="ColumnResizer_PointerPressed"
+                                    PointerMoved="ColumnResizer_PointerMoved"
+                                    PointerReleased="ColumnResizer_PointerReleased"
+                                    Tag="PcSizeDate">
+                                <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
+                            </views:ResizeHandle>
+                            <TextBlock Grid.Column="7" Text="{Binding L[Col_Date]}" FontWeight="SemiBold" FontSize="12"/>
+                        </Grid>
+                    </Border>
+                    <ListView Grid.Row="2" x:Name="PcList"
+                              ItemsSource="{Binding PcFiles}"
+                              SelectedItem="{Binding SelectedPcFile, Mode=TwoWay}"
+                              SelectionMode="Extended"
+                              IsItemClickEnabled="True"
+                              ItemClick="PcList_ItemClick"
+                              DoubleTapped="PcList_DoubleTapped"
+                              SelectionChanged="PcList_SelectionChanged"
+                              ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                              ScrollViewer.HorizontalScrollMode="Enabled"
+                              ContextFlyout="{StaticResource PcContextFlyout}">
+                        <ListView.ItemContainerStyle>
+                            <StaticResource ResourceKey="CompactFileListItemStyle"/>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnSpacing="6" Padding="4,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=PcNameColumnWidth}"/>
+                                        <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=PcTypeColumnWidth}"/>
+                                        <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=PcSizeColumnWidth}"/>
+                                        <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=PcDateColumnWidth}"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Image Source="{Binding IconSource}" Width="16" Height="16" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="12"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Type}" VerticalAlignment="Center" Opacity="0.7" FontSize="12"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding SizeText}" VerticalAlignment="Center" Opacity="0.7" FontSize="12"/>
+                                    <TextBlock Grid.Column="4" Text="{Binding DateText}" VerticalAlignment="Center" Opacity="0.7" FontSize="12"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Grid>
+            </Border>
+
+            <Rectangle Grid.Column="1" Width="1" Fill="{ThemeResource CardStrokeColorDefaultBrush}" HorizontalAlignment="Center"/>
+
+            <!-- GP32 pane -->
+            <Border Grid.Column="2" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Padding="8">
+                <Grid RowSpacing="6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE8FD;" VerticalAlignment="Center"/>
+                        <AutoSuggestBox Grid.Column="1" Text="{Binding Gp32CurrentPath, Mode=TwoWay}" PlaceholderText="{Binding L[Pane_Gp32Placeholder]}"
+                                        QuerySubmitted="Gp32Path_QuerySubmitted"/>
+                        <Border Grid.Column="2" Background="#E81123" CornerRadius="4" Padding="6,2"
+                                Visibility="{Binding OfflineBadgeVisibility}">
+                            <TextBlock Text="{Binding L[Badge_Offline]}" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                        </Border>
+                    </Grid>
+                    <Border Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
+                        <Grid x:Name="GpHeaderGrid" Padding="4,1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=GpNameColumnWidth, Mode=TwoWay}"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=GpTypeColumnWidth, Mode=TwoWay}"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=GpSizeColumnWidth, Mode=TwoWay}"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=GpDateColumnWidth, Mode=TwoWay}"/>
+                            </Grid.ColumnDefinitions>
+                            <Rectangle Width="16" Height="1" Opacity="0"/>
+                            <TextBlock Grid.Column="1" Text="{Binding L[Col_Name]}" FontWeight="SemiBold" FontSize="12"/>
+                            <views:ResizeHandle Grid.Column="2" Background="Transparent"
+                                    PointerPressed="ColumnResizer_PointerPressed"
+                                    PointerMoved="ColumnResizer_PointerMoved"
+                                    PointerReleased="ColumnResizer_PointerReleased"
+                                    Tag="GpNameType">
+                                <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
+                            </views:ResizeHandle>
+                            <TextBlock Grid.Column="3" Text="{Binding L[Col_Type]}" FontWeight="SemiBold" FontSize="12"/>
+                            <views:ResizeHandle Grid.Column="4" Background="Transparent"
+                                    PointerPressed="ColumnResizer_PointerPressed"
+                                    PointerMoved="ColumnResizer_PointerMoved"
+                                    PointerReleased="ColumnResizer_PointerReleased"
+                                    Tag="GpTypeSize">
+                                <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
+                            </views:ResizeHandle>
+                            <TextBlock Grid.Column="5" Text="{Binding L[Col_Size]}" FontWeight="SemiBold" FontSize="12"/>
+                            <views:ResizeHandle Grid.Column="6" Background="Transparent"
+                                    PointerPressed="ColumnResizer_PointerPressed"
+                                    PointerMoved="ColumnResizer_PointerMoved"
+                                    PointerReleased="ColumnResizer_PointerReleased"
+                                    Tag="GpSizeDate">
+                                <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
+                            </views:ResizeHandle>
+                            <TextBlock Grid.Column="7" Text="{Binding L[Col_Date]}" FontWeight="SemiBold" FontSize="12"/>
+                        </Grid>
+                    </Border>
+                    <ListView Grid.Row="2" x:Name="Gp32List"
+                              ItemsSource="{Binding Gp32Files}"
+                              SelectedItem="{Binding SelectedGp32File, Mode=TwoWay}"
+                              SelectionMode="Extended"
+                              IsItemClickEnabled="True"
+                              ItemClick="Gp32List_ItemClick"
+                              DoubleTapped="Gp32List_DoubleTapped"
+                              SelectionChanged="Gp32List_SelectionChanged"
+                              ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                              ScrollViewer.HorizontalScrollMode="Enabled"
+                              ContextFlyout="{StaticResource Gp32ContextFlyout}">
+                        <ListView.ItemContainerStyle>
+                            <StaticResource ResourceKey="CompactFileListItemStyle"/>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnSpacing="6" Padding="4,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=GpNameColumnWidth}"/>
+                                        <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=GpTypeColumnWidth}"/>
+                                        <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=GpSizeColumnWidth}"/>
+                                        <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=GpDateColumnWidth}"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Image Source="{Binding IconSource}" Width="16" Height="16" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="12"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Type}" VerticalAlignment="Center" Opacity="0.7" FontSize="12"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding SizeText}" VerticalAlignment="Center" Opacity="0.7" FontSize="12"/>
+                                    <TextBlock Grid.Column="4" Text="{Binding DateText}" VerticalAlignment="Center" Opacity="0.7" FontSize="12"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="4"
+                Margin="8,8,8,8"
+                Padding="0"
+                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="6">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="8"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <views:ResizeHandle Grid.Row="0"
+                                    CursorOrientation="Vertical"
+                                    Background="Transparent"
+                                    PointerPressed="LogResizer_PointerPressed"
+                                    PointerMoved="LogResizer_PointerMoved"
+                                    PointerReleased="LogResizer_PointerReleased"
+                                    PointerCanceled="LogResizer_PointerReleased">
+                    <Rectangle Height="1"
+                               Fill="{ThemeResource CardStrokeColorDefaultBrush}"
+                               VerticalAlignment="Center"/>
+                </views:ResizeHandle>
+                <TabView Grid.Row="1"
+                         IsAddTabButtonVisible="False"
+                         CanDragTabs="False"
+                         CanReorderTabs="False">
+                    <TabViewItem Header="{Binding L[Tab_Log]}">
+                        <TextBox Text="{Binding LogText, Mode=OneWay}"
+                                 IsReadOnly="True"
+                                 AcceptsReturn="True"
+                                 TextWrapping="NoWrap"
+                                 FontFamily="Cascadia Mono"
+                                 FontSize="12"
+                                 BorderThickness="0"
+                                 Padding="8"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                    </TabViewItem>
+                </TabView>
+            </Grid>
+        </Border>
+
+        <!-- Status bar -->
+        <Grid Grid.Row="5" Padding="12,4" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Grid.Column="1" Text="{Binding SmcInfoText}" Foreground="#FF999999" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="2" Foreground="#FF999999" VerticalAlignment="Center">
+                <Run Text="{Binding StatusSelection, Mode=OneWay}"/>
+            </TextBlock>
+            <ProgressBar Grid.Column="3" Value="{Binding ProgressValue}" Maximum="100" Width="160"/>
+        </Grid>
+    </Grid>
+</Window>

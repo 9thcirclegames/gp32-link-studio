@@ -1,0 +1,44 @@
+; GP32 WinUSB driver INF for Windows 11 x64
+; Replaces the old libusb-win32 driver (VID_0EB6&PID_3232)
+; Install via Zadig (https://zadig.akeo.ie/) selecting WinUSB
+; or manually with pnputil /add-driver
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = "USBDevice"
+ClassGuid   = {36FC9E60-C465-11CF-8056-444553540000}
+Provider    = "GP32 Link Studio"
+CatalogFile = GP32_WinUSB.cat
+DriverVer   = 01/01/2025, 1.0.0.0
+
+[Manufacturer]
+%ManufacturerName% = GP32Devices, NTamd64
+
+[GP32Devices.NTamd64]
+%GP32DeviceName% = GP32_WinUSB_Install, USB\VID_0EB6&PID_3232
+
+[GP32_WinUSB_Install.NT]
+CopyFiles = WinUSB_Install_CopyFiles
+
+[GP32_WinUSB_Install.NT.HW]
+AddReg = WinUSB_AddReg
+
+[GP32_WinUSB_Install.NT.Services]
+AddService = WinUSB, 0x00000002, WinUSB_ServiceInstall
+
+[WinUSB_Install_CopyFiles]
+winusb.sys
+
+[WinUSB_AddReg]
+HKR,,DeviceInterfaceGUIDs,0x00010000,"{29DA192D-5DFF-4C18-8F37-F721E1506853}"
+
+[WinUSB_ServiceInstall]
+DisplayName   = "WinUSB for GP32"
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %12%\winusb.sys
+
+[Strings]
+ManufacturerName = "GP32 Link Studio"
+GP32DeviceName   = "GamePark GP32 (PC-Link Mode)"

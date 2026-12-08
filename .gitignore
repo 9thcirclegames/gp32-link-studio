@@ -1,0 +1,37 @@
+# Build output
+bin/
+obj/
+artifacts/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# NuGet
+*.nupkg
+packages/
+
+# WinUI / MSIX packaging output
+*.msix
+*.msixbundle
+*.appx
+*.appxupload
+AppPackages/
+BundleArtifacts/
+
+# Test results
+TestResults/
+*.trx
+
+# Runtime / debug artifacts
+crash.log
+*.log
+
+# OS
+Thumbs.db
+.DS_Store
