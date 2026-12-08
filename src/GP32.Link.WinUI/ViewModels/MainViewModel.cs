@@ -98,7 +98,7 @@ public partial class MainViewModel : ObservableObject
         LoadLogPreview();
         AppendUiLog(Services.LocalizedStrings.Fmt("Msg_LogInit", _transferLogPath));
 
-        RefreshPcFiles();
+        _ = RefreshPcFilesAsync();
         LoadMockGp32();
     }
 
@@ -109,7 +109,7 @@ public partial class MainViewModel : ObservableObject
     private async void OnLanguageChanged()
     {
         OnPropertyChanged(nameof(StatusSelection));
-        RefreshPcFiles();
+        await RefreshPcFilesAsync();
         await RefreshGp32Async();
         if (IsConnected)
             await GetInfoAsync();
@@ -273,27 +273,36 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void NavigatePc() => RefreshPcFiles();
+    private Task NavigatePc() => RefreshPcFilesAsync();
 
     [RelayCommand]
-    private void PcFilesOpen()
+    private async Task PcFilesOpen()
     {
         if (SelectedPcFile is null) return;
         if (SelectedPcFile.IsDirectory)
         {
             PcCurrentPath = SelectedPcFile.FullPath;
-            RefreshPcFiles();
+            await RefreshPcFilesAsync();
         }
     }
 
-    private void RefreshPcFiles()
+    private int _pcRefreshGeneration;
+
+    /// <summary>
+    /// Loads the PC panel. Disk enumeration and sorting run on the thread pool; only the list
+    /// population and the shell icons (cached per extension, like Explorer) run on the UI thread,
+    /// so a folder with thousands of files no longer freezes the window.
+    /// </summary>
+    private async Task RefreshPcFilesAsync()
     {
-        PcFiles.Clear();
-        ShellIconProvider.ClearCache();
+        var generation = ++_pcRefreshGeneration;
+        var path = PcCurrentPath;
+
         try
         {
-            if (string.Equals(PcCurrentPath, PcDrivesLevelPath, StringComparison.Ordinal))
+            if (string.Equals(path, PcDrivesLevelPath, StringComparison.Ordinal))
             {
+                PcFiles.Clear();
                 foreach (var drive in DriveInfo.GetDrives().OrderBy(d => d.Name))
                 {
                     PcFiles.Add(new FileDisplayItem
@@ -309,46 +318,65 @@ public partial class MainViewModel : ObservableObject
                 return;
             }
 
-            if (!Directory.Exists(PcCurrentPath)) return;
-            var dir = new DirectoryInfo(PcCurrentPath);
-            if (dir.Parent is not null)
-                PcFiles.Add(new FileDisplayItem
+            if (!Directory.Exists(path)) return;
+
+            var folderType = Services.LocalizedStrings.Instance["Type_Folder"];
+            var (parent, dirs, files) = await Task.Run(() =>
+            {
+                var dir = new DirectoryInfo(path);
+                var directories = dir.GetDirectories()
+                    .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(d => new FileDisplayItem
+                    {
+                        Name = d.Name, Type = folderType, IsDirectory = true, FullPath = d.FullName,
+                        DateText = d.LastWriteTime.ToString("dd/MM/yyyy HH:mm")
+                    })
+                    .ToList();
+
+                var fileRows = dir.GetFiles()
+                    .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(f => new FileDisplayItem
+                    {
+                        Name = f.Name,
+                        Type = f.Extension.ToUpperInvariant().TrimStart('.'),
+                        SizeText = FormatSize(f.Length),
+                        SizeBytes = f.Length,
+                        FullPath = f.FullName,
+                        DateText = f.LastWriteTime.ToString("dd/MM/yyyy HH:mm")
+                    })
+                    .ToList();
+
+                return (dir.Parent?.FullName, directories, fileRows);
+            });
+
+            // A newer navigation (another click) superseded this listing: drop it.
+            if (generation != _pcRefreshGeneration)
+                return;
+
+            PcFiles.Clear();
+            PcFiles.Add(parent is not null
+                ? new FileDisplayItem
                 {
-                    Name = "..",
-                    Type = Services.LocalizedStrings.Instance["Type_Folder"],
-                    IsDirectory = true,
-                    FullPath = dir.Parent.FullName,
-                    IconSource = ShellIconProvider.GetForPath(dir.Parent.FullName, true)
-                });
-            else
-                PcFiles.Add(new FileDisplayItem
+                    Name = "..", Type = folderType, IsDirectory = true, FullPath = parent,
+                    IconSource = ShellIconProvider.GetForPath(parent, true)
+                }
+                : new FileDisplayItem
                 {
-                    Name = "..",
-                    Type = Services.LocalizedStrings.Instance["Type_Computer"],
-                    IsDirectory = true,
-                    FullPath = PcDrivesLevelPath,
-                    IconSource = ShellIconProvider.GetForName("..", true)
+                    Name = "..", Type = Services.LocalizedStrings.Instance["Type_Computer"], IsDirectory = true,
+                    FullPath = PcDrivesLevelPath, IconSource = ShellIconProvider.GetForName("..", true)
                 });
 
-            foreach (var d in dir.GetDirectories().OrderBy(x => x.Name))
-                PcFiles.Add(new FileDisplayItem
-                {
-                    Name = d.Name, Type = Services.LocalizedStrings.Instance["Type_Folder"], IsDirectory = true, FullPath = d.FullName,
-                    DateText = d.LastWriteTime.ToString("dd/MM/yyyy HH:mm"),
-                    IconSource = ShellIconProvider.GetForPath(d.FullName, true)
-                });
+            foreach (var d in dirs)
+            {
+                d.IconSource = ShellIconProvider.GetForPath(d.FullPath, true);
+                PcFiles.Add(d);
+            }
 
-            foreach (var f in dir.GetFiles().OrderBy(x => x.Name))
-                PcFiles.Add(new FileDisplayItem
-                {
-                    Name = f.Name,
-                    Type = f.Extension.ToUpperInvariant().TrimStart('.'),
-                    SizeText = FormatSize(f.Length),
-                    SizeBytes = f.Length,
-                    FullPath = f.FullName,
-                    DateText = f.LastWriteTime.ToString("dd/MM/yyyy HH:mm"),
-                    IconSource = ShellIconProvider.GetForPath(f.FullName, false)
-                });
+            foreach (var f in files)
+            {
+                f.IconSource = ShellIconProvider.GetForFile(f.FullPath);
+                PcFiles.Add(f);
+            }
 
             StartPcFxeIconLoad();
         }
@@ -486,7 +514,7 @@ public partial class MainViewModel : ObservableObject
 
         RememberGp32Header(destPath, SelectedGp32File.FullPath, transferred);
         StatusMessage = $"{SelectedGp32File.Name} scaricato.";
-        RefreshPcFiles();
+        await RefreshPcFilesAsync();
     }
 
     [RelayCommand]
@@ -590,7 +618,6 @@ public partial class MainViewModel : ObservableObject
     private void UpdateGp32Files(IReadOnlyCollection<FileEntry> entries)
     {
         Gp32Files.Clear();
-        ShellIconProvider.ClearCache();
         if (Gp32CurrentPath.Length > 4)
         {
             Gp32Files.Add(new FileDisplayItem
@@ -783,6 +810,13 @@ internal static class ShellIconProvider
     private static readonly Dictionary<string, ImageSource> Cache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly object CacheLock = new();
 
+    // Files whose icon is file-specific (an embedded icon), not shared by extension.
+    private static readonly HashSet<string> PerPathExtensions = new(StringComparer.OrdinalIgnoreCase) { ".exe", ".lnk", ".ico" };
+
+    // A folder can hold thousands of files: the cache is per extension, so the cap only matters
+    // after browsing many folders full of per-path executables. Clearing is cheap (icons reload).
+    private const int MaxCacheEntries = 4096;
+
     private const uint FileAttributeDirectory = 0x10;
     private const uint FileAttributeNormal = 0x80;
 
@@ -797,6 +831,30 @@ internal static class ShellIconProvider
 
         var key = $"path:{fullPath}";
         return GetOrCreate(key, () => LoadBestIconForPath(fullPath, isDirectory: false));
+    }
+
+    /// <summary>
+    /// Icon for a file in a listing: files of the same extension share one cached icon, like Explorer.
+    /// Only formats with an embedded per-file icon (.exe, .lnk, .ico) are loaded per path.
+    /// </summary>
+    public static ImageSource GetForFile(string fullPath)
+    {
+        var extension = Path.GetExtension(fullPath);
+        if (!string.IsNullOrEmpty(extension) && PerPathExtensions.Contains(extension))
+            return GetForPath(fullPath, isDirectory: false);
+
+        var key = $"ext:{NormalizeExtension(extension ?? string.Empty)}";
+        return GetOrCreate(key, () =>
+        {
+            try
+            {
+                return LoadIcon(NormalizeExtension(extension ?? string.Empty), FileAttributeNormal, useFileAttributes: true);
+            }
+            catch
+            {
+                return LoadBestIconForPath(fullPath, isDirectory: false);
+            }
+        });
     }
 
     public static ImageSource GetForName(string name, bool isDirectory)
@@ -841,6 +899,8 @@ internal static class ShellIconProvider
         var created = factory();
         lock (CacheLock)
         {
+            if (Cache.Count >= MaxCacheEntries)
+                Cache.Clear();
             if (!Cache.ContainsKey(key))
                 Cache[key] = created;
             return Cache[key];
