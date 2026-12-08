@@ -113,7 +113,6 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
                 <TextBlock Grid.Row="0" Text="{Binding L[Fxe_RowFile]}" Style="{StaticResource FxeLabelStyle}"/>
@@ -129,17 +128,14 @@
                 <TextBlock Grid.Row="3" Text="{Binding L[Fxe_RowModified]}" Style="{StaticResource FxeLabelStyle}"/>
                 <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ModifiedText}" Style="{StaticResource FxeValueStyle}"/>
 
-                <TextBlock Grid.Row="4" Text="{Binding L[Fxe_RowProgram]}" Style="{StaticResource FxeLabelStyle}" Margin="0,10,0,0"/>
-                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding PayloadText}" Style="{StaticResource FxeMonoStyle}" Margin="0,10,0,0"/>
+                <TextBlock Grid.Row="4" Text="{Binding L[Fxe_RowType]}" Style="{StaticResource FxeLabelStyle}"/>
+                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding KindText}" Style="{StaticResource FxeMonoStyle}"/>
 
-                <TextBlock Grid.Row="5" Text="{Binding L[Fxe_RowType]}" Style="{StaticResource FxeLabelStyle}"/>
-                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding KindText}" Style="{StaticResource FxeMonoStyle}"/>
+                <TextBlock Grid.Row="5" Text="{Binding L[Fxe_RowKey]}" Style="{StaticResource FxeLabelStyle}"/>
+                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding KeyText}" Style="{StaticResource FxeMonoStyle}"/>
 
-                <TextBlock Grid.Row="6" Text="{Binding L[Fxe_RowKey]}" Style="{StaticResource FxeLabelStyle}"/>
-                <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding KeyText}" Style="{StaticResource FxeMonoStyle}"/>
-
-                <TextBlock Grid.Row="7" Text="{Binding L[Fxe_RowTag]}" Style="{StaticResource FxeLabelStyle}"/>
-                <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding TagText}" Style="{StaticResource FxeMonoStyle}"/>
+                <TextBlock Grid.Row="6" Text="{Binding L[Fxe_RowTag]}" Style="{StaticResource FxeLabelStyle}"/>
+                <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding TagText}" Style="{StaticResource FxeMonoStyle}"/>
             </Grid>
         </StackPanel>
 

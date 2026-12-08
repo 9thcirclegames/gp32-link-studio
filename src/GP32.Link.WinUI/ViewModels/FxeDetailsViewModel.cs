@@ -64,7 +64,6 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
         _iconImage = CreateIcon(_currentIcon);
 
         SizeText = MainViewModel.FormatSize(inspection.FileLength);
-        PayloadText = FormatByteCount(header.PayloadSize);
         KeyText = FormatByteCount(header.KeySize);
         TagText = header.ReservedText.Length == 0 ? "-" : header.ReservedText;
         KindText = inspection.IsConsistent
@@ -83,7 +82,6 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
     public string FileName { get; }
     public string FilePath { get; }
     public string SizeText { get; } = "";
-    public string PayloadText { get; } = "";
     public string KindText { get; } = "";
     public string KeyText { get; } = "";
     public string TagText { get; } = "";
