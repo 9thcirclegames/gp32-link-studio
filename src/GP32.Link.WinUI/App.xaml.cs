@@ -17,6 +17,7 @@ public partial class App : Application
         {
             var win = new Views.MainWindow();
             MainWindowRef = win;
+            win.AppWindow.SetIcon(System.IO.Path.Combine(System.AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
             win.Activate();
             win.AppWindow.Resize(new Windows.Graphics.SizeInt32(1100, 650));
         }
