@@ -24,6 +24,7 @@
             <MenuFlyout x:Key="PcContextFlyout">
                 <MenuFlyoutItem Text="{Binding L[Ctx_Open]}" Click="CtxOpen_Click"/>
                 <MenuFlyoutItem Text="{Binding L[Ctx_Upload]}" Command="{Binding UploadCommand}"/>
+                <MenuFlyoutItem Text="{Binding L[Ctx_Details]}" Command="{Binding ShowPcDetailsCommand}"/>
                 <MenuFlyoutSeparator/>
                 <MenuFlyoutItem Text="{Binding L[Ctx_DeletePc]}" Click="CtxDeletePc_Click"/>
             </MenuFlyout>
@@ -31,6 +32,7 @@
                 <MenuFlyoutItem Text="{Binding L[Ctx_Open]}" Click="CtxOpen_Click"/>
                 <MenuFlyoutItem Text="{Binding L[Ctx_Download]}" Command="{Binding DownloadCommand}"/>
                 <MenuFlyoutItem Text="{Binding L[Ctx_Run]}" Command="{Binding RunFileCommand}"/>
+                <MenuFlyoutItem Text="{Binding L[Ctx_Details]}" Command="{Binding ShowGp32DetailsCommand}"/>
                 <MenuFlyoutSeparator/>
                 <MenuFlyoutItem Text="{Binding L[Ctx_NewFolder]}" Command="{Binding MkDirCommand}"/>
                 <MenuFlyoutItem Text="{Binding L[Ctx_Delete]}" Command="{Binding DeleteCommand}"/>
@@ -107,8 +109,9 @@
             <Button Command="{Binding EndLinkCommand}" ToolTipService.ToolTip="{Binding L[Tt_End]}">
                 <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="⏹"/><TextBlock Text="{Binding L[Tb_End]}"/></StackPanel>
             </Button>
-            <Button Click="About_Click" ToolTipService.ToolTip="{Binding L[Menu_About]}">
-                <TextBlock Text="ℹ"/>
+            <Rectangle Width="1" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,2"/>
+            <Button Command="{Binding ShowDetailsCommand}" ToolTipService.ToolTip="{Binding L[Tt_Details]}">
+                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="ℹ"/><TextBlock Text="{Binding L[Tb_Details]}"/></StackPanel>
             </Button>
         </StackPanel>
 
@@ -183,6 +186,7 @@
                               SelectionMode="Extended"
                               IsItemClickEnabled="True"
                               ItemClick="PcList_ItemClick"
+                              GotFocus="PcList_GotFocus"
                               DoubleTapped="PcList_DoubleTapped"
                               SelectionChanged="PcList_SelectionChanged"
                               ScrollViewer.HorizontalScrollBarVisibility="Auto"
@@ -283,6 +287,7 @@
                               SelectionMode="Extended"
                               IsItemClickEnabled="True"
                               ItemClick="Gp32List_ItemClick"
+                              GotFocus="Gp32List_GotFocus"
                               DoubleTapped="Gp32List_DoubleTapped"
                               SelectionChanged="Gp32List_SelectionChanged"
                               ScrollViewer.HorizontalScrollBarVisibility="Auto"

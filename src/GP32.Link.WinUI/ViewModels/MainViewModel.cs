@@ -26,6 +26,9 @@ public partial class FileDisplayItem : ObservableObject
     [ObservableProperty] private string _fullPath = "";
     [ObservableProperty] private string _dateText = "";
     [ObservableProperty] private ImageSource? _iconSource;
+    [ObservableProperty] private long _sizeBytes;
+
+    public bool IsFxe => !IsDirectory && Name.EndsWith(".fxe", StringComparison.OrdinalIgnoreCase);
 
     public override string ToString() => $"{Name}    {SizeText}    {DateText}";
 }
@@ -341,10 +344,13 @@ public partial class MainViewModel : ObservableObject
                     Name = f.Name,
                     Type = f.Extension.ToUpperInvariant().TrimStart('.'),
                     SizeText = FormatSize(f.Length),
+                    SizeBytes = f.Length,
                     FullPath = f.FullName,
                     DateText = f.LastWriteTime.ToString("dd/MM/yyyy HH:mm"),
                     IconSource = ShellIconProvider.GetForPath(f.FullName, false)
                 });
+
+            StartPcFxeIconLoad();
         }
         catch (Exception ex) { StatusMessage = ex.Message; }
     }
@@ -447,6 +453,7 @@ public partial class MainViewModel : ObservableObject
         if (!upload.Success)
             return;
 
+        RememberGp32Header(sourceInfo.FullName, targetPath, sourceInfo.Length);
         StatusMessage = $"{SelectedPcFile.Name} caricato.";
         await RefreshGp32Async();
     }
@@ -477,6 +484,7 @@ public partial class MainViewModel : ObservableObject
         if (!download.Success)
             return;
 
+        RememberGp32Header(destPath, SelectedGp32File.FullPath, transferred);
         StatusMessage = $"{SelectedGp32File.Name} scaricato.";
         RefreshPcFiles();
     }
@@ -602,11 +610,14 @@ public partial class MainViewModel : ObservableObject
                 Name = e.Name,
                 Type = e.IsDirectory ? Services.LocalizedStrings.Instance["Type_Folder"] : Services.LocalizedStrings.Instance["Type_File"],
                 SizeText = e.IsDirectory ? "" : FormatSize(e.Size),
+                SizeBytes = e.Size,
                 IsDirectory = e.IsDirectory,
                 FullPath = CombineGpPath(Gp32CurrentPath, e.Name),
                 IconSource = ShellIconProvider.GetForName(e.Name, e.IsDirectory)
             });
         }
+
+        ApplyCachedGp32Icons();
     }
 
     private async Task<UsbOperationOutcome<T>> ExecuteUsbOperationAsync<T>(

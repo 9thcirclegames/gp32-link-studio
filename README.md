@@ -55,10 +55,19 @@ modern/
 │   │   │   ├── Gp32Protocol.cs   ← Comandi alto livello
 │   │   │   └── Models.cs         ← SmcInfo, FileEntry, Gp32Ids
 │   │   ├── Fpk/FpkArchive.cs     ← Lettore archivi .fpk
-│   │   └── Fxe/FxeDecrypt.cs     ← Decifratura .fxe
+│   │   └── Fxe/
+│   │       ├── FxeDecrypt.cs         ← Decifratura .fxe
+│   │       ├── FxeHeader.cs          ← Layout e lettura dell'intestazione
+│   │       ├── FxeReader.cs          ← Ispezione file (tipo di payload, coerenza)
+│   │       ├── FxeHeaderEditor.cs    ← Modifica sul posto di titolo, autore, icona
+│   │       ├── FxeIcon.cs            ← Icona 32×32 e palette GP32
+│   │       └── FxeHeaderCache.cs     ← Cache delle intestazioni viste sulla GP32
 │   └── GP32.Link.WinUI/         ← WinUI 3 UI (net11.0-windows10.0.22621.0)
 │       ├── Views/MainWindow.xaml
-│       └── ViewModels/MainViewModel.cs
+│       ├── Views/FxeDetailsDialog.xaml
+│       ├── ViewModels/MainViewModel.cs
+│       ├── ViewModels/MainViewModel.Fxe.cs
+│       └── ViewModels/FxeDetailsViewModel.cs
 ├── tests/GP32.Link.Tests/       ← Unit test xUnit
 ├── driver/GP32_WinUSB.inf       ← INF per WinUSB
 └── docs/
@@ -100,6 +109,15 @@ dotnet test
 - Log trasferimenti:
   - riepilogo: `%LOCALAPPDATA%\GP32.Link.WinUI\logs\transfers.log`
   - dump debug USB (opzionale): `%LOCALAPPDATA%\GP32.Link.WinUI\logs\transfers-debug.log`
+
+## Dettagli dei file .fxe
+
+- Nei pannelli PC e GP32 i file `.fxe` mostrano la propria icona al posto di quella di Windows. Sul pannello GP32 l'icona compare dopo un upload, un download o un'apertura dei Dettagli dello stesso file, perché non serve nessun comando USB in più.
+- Il pulsante **Dettagli** (toolbar, menu contestuale, Alt+Invio) apre titolo, autore, icona e dati del formato. Sui file del PC la matita attiva la modifica di titolo, autore e icona, e **Salva** si accende solo con modifiche valide. I file sulla GP32 restano in sola lettura.
+- L'icona si carica da png, jpg, gif o bmp: viene adattata a 32×32 mantenendo le proporzioni e portata alla palette fissa a 256 colori della GP32.
+- Prima di scrivere, i 1124 byte dell'intestazione vengono copiati in `%LOCALAPPDATA%\GP32.Link.WinUI\backups\fxe`. Chiave e programma contenuti nel file non vengono mai toccati.
+- Ogni passo compare nella scheda Log, nella lingua scelta.
+- Formato, procedura di scrittura e questioni aperte (tra cui se la GP32 accetta programmi non crunched): [docs/FXE_FORMAT.md](docs/FXE_FORMAT.md).
 
 ## Licenza
 

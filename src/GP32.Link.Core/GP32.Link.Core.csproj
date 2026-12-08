@@ -9,6 +9,8 @@
     <RootNamespace>GP32.Link.Core</RootNamespace>
   </PropertyGroup>
 
-
+  <ItemGroup>
+    <EmbeddedResource Include="Fxe\Assets\gpstd.act" LogicalName="gpstd.act" />
+  </ItemGroup>
 
 </Project>

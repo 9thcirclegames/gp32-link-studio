@@ -88,6 +88,15 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
             acc.Invoked += (s, e) => { action(); e.Handled = true; };
             Root.KeyboardAccelerators.Add(acc);
         }
+
+        var details = new KeyboardAccelerator { Key = VirtualKey.Enter, Modifiers = VirtualKeyModifiers.Menu };
+        details.Invoked += (s, e) =>
+        {
+            if (Vm.ShowDetailsCommand.CanExecute(null))
+                Vm.ShowDetailsCommand.Execute(null);
+            e.Handled = true;
+        };
+        Root.KeyboardAccelerators.Add(details);
     }
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
@@ -344,18 +353,24 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
 
     private void PcList_ItemClick(object sender, ItemClickEventArgs e)
     {
+        Vm.ActivePane = FilePane.Pc;
         if (e.ClickedItem is FileDisplayItem item)
             Vm.SelectedPcFile = item;
     }
+
+    private void PcList_GotFocus(object sender, RoutedEventArgs e) => Vm.ActivePane = FilePane.Pc;
 
     private void PcList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
         => Vm.PcFilesOpenCommand.Execute(null);
 
     private void Gp32List_ItemClick(object sender, ItemClickEventArgs e)
     {
+        Vm.ActivePane = FilePane.Gp32;
         if (e.ClickedItem is FileDisplayItem item)
             Vm.SelectedGp32File = item;
     }
+
+    private void Gp32List_GotFocus(object sender, RoutedEventArgs e) => Vm.ActivePane = FilePane.Gp32;
 
     private void Gp32List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
         => Vm.Gp32FilesOpenCommand.Execute(null);
@@ -440,14 +455,12 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
 
     private async void About_Click(object sender, RoutedEventArgs e)
     {
+        var loc = Services.LocalizedStrings.Instance;
         var dialog = new ContentDialog
         {
             Title = "GP32 Link Studio",
-            Content = "Ricostruzione moderna di gplink/PC-Link per Windows 11.\n\n" +
-                      "Protocollo: Patrick Mauritz (2004), port: Orion_ (2014).\n" +
-                      "Transport: WinUSB (Zadig). VID_0EB6&PID_3232.\n\n" +
-                      "F2 connetti · F5 aggiorna · F6 upload · F7 download · F8 cartella · F9 esegui · F10 fine link",
-            CloseButtonText = "OK",
+            Content = loc["Dlg_AboutBody"],
+            CloseButtonText = loc["Dlg_Ok"],
             XamlRoot = Content.XamlRoot
         };
         await dialog.ShowAsync();
