@@ -204,7 +204,7 @@ public partial class MainViewModel
             return;
 
         item.DateText = FormatFileDate(File.GetLastWriteTime(path));
-        _ = LoadPcFxeIconsAsync([item], CancellationToken.None);
+        _ = LoadPcFxeIconsAsync((FileDisplayItem[])[item], CancellationToken.None);
     }
 
     // ── Icons in the PC list ─────────────────────────────────

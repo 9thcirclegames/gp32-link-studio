@@ -5,7 +5,7 @@ public enum FxePayloadKind
     /// <summary>Too short, unreadable, or a signature this app does not know.</summary>
     Unknown,
 
-    /// <summary>A plain GXB/AXF program: the payload starts with the GPA signature.</summary>
+    /// <summary>A plain GXB/AXF program: the payload starts with the GPA signature or the GXB header (0E 00 00 EA).</summary>
     NotCrunched,
 
     /// <summary>Self-extracting FXP0/FXP2/FXP3 program made by b2fxec.</summary>
@@ -100,6 +100,10 @@ public static class FxeReader
                 return (FxePayloadKind.Crunched, $"FXP{(char)head[3]}");
 
             if (head[0] == (byte)'G' && head[1] == (byte)'P' && head[2] == (byte)'A')
+                return (FxePayloadKind.NotCrunched, null);
+
+            // A plain GXB program: the GP32 executable header, bytes 0E 00 00 EA (little-endian 0xEA00000E).
+            if (head[0] == 0x0E && head[1] == 0x00 && head[2] == 0x00 && head[3] == 0xEA)
                 return (FxePayloadKind.NotCrunched, null);
 
             return (FxePayloadKind.Unknown, null);

@@ -176,6 +176,8 @@ public class FxeReaderTests
         { "FXP0, key 1 byte", FxeFixture.Crunched("FXP0"), [0x5A], FxePayloadKind.Crunched, "FXP0" },
         { "FXP2, key 3 bytes", FxeFixture.Crunched("FXP2"), [1, 2, 3], FxePayloadKind.Crunched, "FXP2" },
         { "GPA, key 5 bytes", FxeFixture.Plain(), [9, 8, 7, 6, 5], FxePayloadKind.NotCrunched, null },
+        { "GXB header, key 4 bytes", [0x0E, 0x00, 0x00, 0xEA, 1, 2, 3, 4, 5, 6, 7, 8], [0, 0, 0, 0], FxePayloadKind.NotCrunched, null },
+        { "GXB header, key 3 bytes", [0x0E, 0x00, 0x00, 0xEA, 1, 2, 3, 4, 5, 6, 7, 8], [0x12, 0x34, 0x56], FxePayloadKind.NotCrunched, null },
         { "too short", [1, 2, 3], [0, 0, 0, 0], FxePayloadKind.Unknown, null },
         { "unknown FXP variant", FxeFixture.Crunched("FXP9"), [0, 0, 0, 0], FxePayloadKind.Unknown, null },
         { "unknown signature", [0xEA, 0, 0, 0x18, 1, 2, 3, 4], [7], FxePayloadKind.Unknown, null },
@@ -697,17 +699,31 @@ public class FxeHeaderEditorTests
         using var dir = new TempDir();
         var before = FxeFixture.Build();
         var path = dir.Write("a.fxe", before);
-        using var other = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
 
-        // Windows refuses to share for writing (FileShare.Read on our side); elsewhere the lock is advisory, so only assert the file stayed valid.
-        try
+        // Windows refuses to share for writing (FileShare.Read on our side); elsewhere the lock is advisory.
+        FxeException? failure = null;
+        using (var other = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
         {
-            Apply(dir, path, new FxeHeaderEdit("X"));
+            try
+            {
+                Apply(dir, path, new FxeHeaderEdit("X"));
+            }
+            catch (FxeException ex)
+            {
+                failure = ex;
+            }
         }
-        catch (FxeException ex)
+
+        // Read back only after the exclusive handle is closed: File.ReadAllBytes shares for reading only.
+        var after = File.ReadAllBytes(path);
+        if (failure is not null)
         {
-            Assert.Equal(FxeProblem.FileNotWritable, ex.Problem);
-            Assert.Equal(before, File.ReadAllBytes(path));
+            Assert.Equal(FxeProblem.FileNotWritable, failure.Problem);
+            Assert.Equal(before, after);
+        }
+        else
+        {
+            Assert.Equal("X", FxeHeader.Parse(after).Title);
         }
     }
 }
