@@ -40,7 +40,10 @@ public partial class FileDisplayItem : ObservableObject
 
     public bool IsFxe => !IsDirectory && Name.EndsWith(".fxe", StringComparison.OrdinalIgnoreCase);
 
-    public override string ToString() => $"{Name}    {SizeText}    {DateText}";
+    // AutomationPeers announce ListView rows through this: only the parts that exist
+    // (a GP32 entry has no date, and a folder has no size).
+    public override string ToString() =>
+        string.Join("    ", new[] { Name, SizeText, DateText }.Where(p => !string.IsNullOrWhiteSpace(p)));
 }
 
 public partial class MainViewModel : ObservableObject
@@ -111,17 +114,17 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(GpNameSortState));
         OnPropertyChanged(nameof(GpTypeSortState));
         OnPropertyChanged(nameof(GpSizeSortState));
-        OnPropertyChanged(nameof(GpDateSortState));
     }
 
     public Views.ColumnSortState PcNameSortState => SortStateFor(FileSortColumn.Name, PcSortColumn, PcSortAscending);
     public Views.ColumnSortState PcTypeSortState => SortStateFor(FileSortColumn.Type, PcSortColumn, PcSortAscending);
     public Views.ColumnSortState PcSizeSortState => SortStateFor(FileSortColumn.Size, PcSortColumn, PcSortAscending);
     public Views.ColumnSortState PcDateSortState => SortStateFor(FileSortColumn.Date, PcSortColumn, PcSortAscending);
+    // The GP32 panel has no Date column: the link protocol's ls carries no timestamps,
+    // so a date there would be invented data.
     public Views.ColumnSortState GpNameSortState => SortStateFor(FileSortColumn.Name, GpSortColumn, GpSortAscending);
     public Views.ColumnSortState GpTypeSortState => SortStateFor(FileSortColumn.Type, GpSortColumn, GpSortAscending);
     public Views.ColumnSortState GpSizeSortState => SortStateFor(FileSortColumn.Size, GpSortColumn, GpSortAscending);
-    public Views.ColumnSortState GpDateSortState => SortStateFor(FileSortColumn.Date, GpSortColumn, GpSortAscending);
 
     private static Views.ColumnSortState SortStateFor(FileSortColumn column, FileSortColumn active, bool ascending) =>
         column == active
@@ -279,8 +282,6 @@ public partial class MainViewModel : ObservableObject
                 Type = isDir ? Services.LocalizedStrings.Instance["Type_Folder"] : name[(name.LastIndexOf('.') + 1)..],
                 SizeText = isDir ? "" : FormatSize(size),
                 FullPath = CombineGpPath(Gp32CurrentPath, name),
-                DateText = "07/12/2026",
-                Date = new DateTime(2026, 12, 7),
                 IconSource = ShellIconProvider.GetForName(name, isDir)
             });
         SmcInfoText = Services.LocalizedStrings.Instance["Msg_MockSmc"];

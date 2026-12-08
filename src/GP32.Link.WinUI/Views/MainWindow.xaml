@@ -254,8 +254,6 @@
                                 <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=GpTypeColumnWidth, Mode=TwoWay}"/>
                                 <ColumnDefinition Width="8"/>
                                 <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=GpSizeColumnWidth, Mode=TwoWay}"/>
-                                <ColumnDefinition Width="8"/>
-                                <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=GpDateColumnWidth, Mode=TwoWay}"/>
                             </Grid.ColumnDefinitions>
                             <Rectangle Width="16" Height="1" Opacity="0"/>
                             <views:SortableColumnHeader Grid.Column="1" Title="{Binding L[Col_Name]}"
@@ -278,15 +276,6 @@
                             </views:ResizeHandle>
                             <views:SortableColumnHeader Grid.Column="5" Title="{Binding L[Col_Size]}"
                                                          SortState="{Binding GpSizeSortState}" Tag="Size" Tapped="GpHeader_Tapped"/>
-                            <views:ResizeHandle Grid.Column="6" Background="Transparent"
-                                    PointerPressed="ColumnResizer_PointerPressed"
-                                    PointerMoved="ColumnResizer_PointerMoved"
-                                    PointerReleased="ColumnResizer_PointerReleased"
-                                    Tag="GpSizeDate">
-                                <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
-                            </views:ResizeHandle>
-                            <views:SortableColumnHeader Grid.Column="7" Title="{Binding L[Col_Date]}"
-                                                         SortState="{Binding GpDateSortState}" Tag="Date" Tapped="GpHeader_Tapped"/>
                         </Grid>
                     </Border>
                     <ListView Grid.Row="2" x:Name="Gp32List"
@@ -312,13 +301,11 @@
                                         <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=GpNameColumnWidth}"/>
                                         <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=GpTypeColumnWidth}"/>
                                         <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=GpSizeColumnWidth}"/>
-                                        <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=GpDateColumnWidth}"/>
                                     </Grid.ColumnDefinitions>
                                     <Image Source="{Binding IconSource}" Width="16" Height="16" VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="12"/>
                                     <TextBlock Grid.Column="2" Text="{Binding Type}" VerticalAlignment="Center" Opacity="0.7" FontSize="12"/>
                                     <TextBlock Grid.Column="3" Text="{Binding SizeText}" VerticalAlignment="Center" Opacity="0.7" FontSize="12"/>
-                                    <TextBlock Grid.Column="4" Text="{Binding DateText}" VerticalAlignment="Center" Opacity="0.7" FontSize="12"/>
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>

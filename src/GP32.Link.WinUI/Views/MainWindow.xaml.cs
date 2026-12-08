@@ -27,7 +27,6 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
     private GridLength _gpNameColumnWidth = new(DefaultNameColumnWidth);
     private GridLength _gpTypeColumnWidth = new(DefaultTypeColumnWidth);
     private GridLength _gpSizeColumnWidth = new(DefaultSizeColumnWidth);
-    private GridLength _gpDateColumnWidth = new(DefaultDateColumnWidth);
     private GridLength _logPanelHeight = new(DefaultLogPanelHeight);
 
     public GridLength PcNameColumnWidth { get => _pcNameColumnWidth; set => SetColumnWidth(ref _pcNameColumnWidth, value); }
@@ -37,7 +36,6 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
     public GridLength GpNameColumnWidth { get => _gpNameColumnWidth; set => SetColumnWidth(ref _gpNameColumnWidth, value); }
     public GridLength GpTypeColumnWidth { get => _gpTypeColumnWidth; set => SetColumnWidth(ref _gpTypeColumnWidth, value); }
     public GridLength GpSizeColumnWidth { get => _gpSizeColumnWidth; set => SetColumnWidth(ref _gpSizeColumnWidth, value); }
-    public GridLength GpDateColumnWidth { get => _gpDateColumnWidth; set => SetColumnWidth(ref _gpDateColumnWidth, value); }
     public GridLength LogPanelHeight { get => _logPanelHeight; set => SetColumnWidth(ref _logPanelHeight, value); }
 
     private string AppDataRootPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GP32.Link.WinUI");
@@ -186,7 +184,6 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
             if (settings.GpNameWidth > 80) GpNameColumnWidth = new GridLength(settings.GpNameWidth);
             if (settings.GpTypeWidth > 60) GpTypeColumnWidth = new GridLength(settings.GpTypeWidth);
             if (settings.GpSizeWidth > 60) GpSizeColumnWidth = new GridLength(settings.GpSizeWidth);
-            if (settings.GpDateWidth > 80) GpDateColumnWidth = new GridLength(settings.GpDateWidth);
             if (settings.LogPanelHeight > MinLogPanelHeight) LogPanelHeight = new GridLength(settings.LogPanelHeight);
         }
         catch
@@ -198,7 +195,6 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
             GpNameColumnWidth = new GridLength(DefaultNameColumnWidth);
             GpTypeColumnWidth = new GridLength(DefaultTypeColumnWidth);
             GpSizeColumnWidth = new GridLength(DefaultSizeColumnWidth);
-            GpDateColumnWidth = new GridLength(DefaultDateColumnWidth);
             LogPanelHeight = new GridLength(DefaultLogPanelHeight);
             Debug.WriteLine("Impossibile leggere ui-columns.json, uso default.");
         }
@@ -217,7 +213,6 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
                 GpNameWidth = GpNameColumnWidth.Value,
                 GpTypeWidth = GpTypeColumnWidth.Value,
                 GpSizeWidth = GpSizeColumnWidth.Value,
-                GpDateWidth = GpDateColumnWidth.Value,
                 LogPanelHeight = LogPanelHeight.Value,
                 PcSortColumn = Vm.PcSortColumn.ToString(),
                 PcSortAscending = Vm.PcSortAscending,
@@ -377,9 +372,6 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
             case "GpTypeSize":
                 GpTypeColumnWidth = ResizeSingle(GpTypeColumnWidth, delta, 70);
                 break;
-            case "GpSizeDate":
-                GpSizeColumnWidth = ResizeSingle(GpSizeColumnWidth, delta, 70);
-                break;
         }
     }
 
@@ -524,7 +516,6 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
         public double GpNameWidth { get; set; }
         public double GpTypeWidth { get; set; }
         public double GpSizeWidth { get; set; }
-        public double GpDateWidth { get; set; }
         public double LogPanelHeight { get; set; }
         public string? PcSortColumn { get; set; }
         public bool? PcSortAscending { get; set; }
