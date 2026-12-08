@@ -17,6 +17,14 @@ using Windows.Storage.FileProperties;
 
 namespace GP32.Link.WinUI.ViewModels;
 
+public enum FileSortColumn
+{
+    Name,
+    Type,
+    Size,
+    Date,
+}
+
 public partial class FileDisplayItem : ObservableObject
 {
     [ObservableProperty] private string _name = "";
@@ -27,6 +35,8 @@ public partial class FileDisplayItem : ObservableObject
     [ObservableProperty] private string _dateText = "";
     [ObservableProperty] private ImageSource? _iconSource;
     [ObservableProperty] private long _sizeBytes;
+    [ObservableProperty] private bool _isParentEntry;
+    [ObservableProperty] private DateTime _date;
 
     public bool IsFxe => !IsDirectory && Name.EndsWith(".fxe", StringComparison.OrdinalIgnoreCase);
 
@@ -62,6 +72,11 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _usbDebugLoggingEnabled;
     [ObservableProperty] private string _logText = "";
 
+    [ObservableProperty] private FileSortColumn _pcSortColumn = FileSortColumn.Name;
+    [ObservableProperty] private bool _pcSortAscending = true;
+    [ObservableProperty] private FileSortColumn _gpSortColumn = FileSortColumn.Name;
+    [ObservableProperty] private bool _gpSortAscending = true;
+
     partial void OnIsOfflineModeChanged(bool value) =>
         OnPropertyChanged(nameof(OfflineBadgeVisibility));
 
@@ -77,6 +92,136 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnSelectedPcCountChanged(int value) => OnPropertyChanged(nameof(StatusSelection));
     partial void OnSelectedGp32CountChanged(int value) => OnPropertyChanged(nameof(StatusSelection));
+
+    partial void OnPcSortColumnChanged(FileSortColumn value) => NotifyPcSortStates();
+    partial void OnPcSortAscendingChanged(bool value) => NotifyPcSortStates();
+    partial void OnGpSortColumnChanged(FileSortColumn value) => NotifyGpSortStates();
+    partial void OnGpSortAscendingChanged(bool value) => NotifyGpSortStates();
+
+    private void NotifyPcSortStates()
+    {
+        OnPropertyChanged(nameof(PcNameSortState));
+        OnPropertyChanged(nameof(PcTypeSortState));
+        OnPropertyChanged(nameof(PcSizeSortState));
+        OnPropertyChanged(nameof(PcDateSortState));
+    }
+
+    private void NotifyGpSortStates()
+    {
+        OnPropertyChanged(nameof(GpNameSortState));
+        OnPropertyChanged(nameof(GpTypeSortState));
+        OnPropertyChanged(nameof(GpSizeSortState));
+        OnPropertyChanged(nameof(GpDateSortState));
+    }
+
+    public Views.ColumnSortState PcNameSortState => SortStateFor(FileSortColumn.Name, PcSortColumn, PcSortAscending);
+    public Views.ColumnSortState PcTypeSortState => SortStateFor(FileSortColumn.Type, PcSortColumn, PcSortAscending);
+    public Views.ColumnSortState PcSizeSortState => SortStateFor(FileSortColumn.Size, PcSortColumn, PcSortAscending);
+    public Views.ColumnSortState PcDateSortState => SortStateFor(FileSortColumn.Date, PcSortColumn, PcSortAscending);
+    public Views.ColumnSortState GpNameSortState => SortStateFor(FileSortColumn.Name, GpSortColumn, GpSortAscending);
+    public Views.ColumnSortState GpTypeSortState => SortStateFor(FileSortColumn.Type, GpSortColumn, GpSortAscending);
+    public Views.ColumnSortState GpSizeSortState => SortStateFor(FileSortColumn.Size, GpSortColumn, GpSortAscending);
+    public Views.ColumnSortState GpDateSortState => SortStateFor(FileSortColumn.Date, GpSortColumn, GpSortAscending);
+
+    private static Views.ColumnSortState SortStateFor(FileSortColumn column, FileSortColumn active, bool ascending) =>
+        column == active
+            ? ascending ? Views.ColumnSortState.Ascending : Views.ColumnSortState.Descending
+            : Views.ColumnSortState.None;
+
+    /// <summary>
+    /// Click on a column header, Explorer-style: clicking the active column inverts the
+    /// direction, a new column starts with Explorer's default direction (Name/Type up,
+    /// Size/Date down). "Always keep this folder first" stays: ".." is pinned and
+    /// folders come before files in both directions.
+    /// </summary>
+    [RelayCommand]
+    private void SortPc(string column)
+    {
+        var parsed = Enum.TryParse<FileSortColumn>(column, out var c) ? c : FileSortColumn.Name;
+        if (parsed == PcSortColumn)
+            PcSortAscending = !PcSortAscending;
+        else
+        {
+            PcSortColumn = parsed;
+            PcSortAscending = parsed is FileSortColumn.Name or FileSortColumn.Type;
+        }
+        ApplyPcSort();
+    }
+
+    [RelayCommand]
+    private void SortGp(string column)
+    {
+        var parsed = Enum.TryParse<FileSortColumn>(column, out var c) ? c : FileSortColumn.Name;
+        if (parsed == GpSortColumn)
+            GpSortAscending = !GpSortAscending;
+        else
+        {
+            GpSortColumn = parsed;
+            GpSortAscending = parsed is FileSortColumn.Name or FileSortColumn.Type;
+        }
+        ApplyGpSort();
+    }
+
+    private void ApplyPcSort() =>
+        SortInPlace(PcFiles, (a, b) => CompareItems(a, b, PcSortColumn, PcSortAscending));
+
+    private void ApplyGpSort() =>
+        SortInPlace(Gp32Files, (a, b) => CompareItems(a, b, GpSortColumn, GpSortAscending));
+
+    private static int CompareItems(FileDisplayItem a, FileDisplayItem b, FileSortColumn column, bool ascending)
+    {
+        // Pinned ".." first, then folders before files, like Explorer's details view.
+        if (a.IsParentEntry != b.IsParentEntry)
+            return a.IsParentEntry ? -1 : 1;
+        if (a.IsDirectory != b.IsDirectory)
+            return a.IsDirectory ? -1 : 1;
+
+        var result = column switch
+        {
+            FileSortColumn.Type => CompareText(a.Type, b.Type),
+            FileSortColumn.Size => a.SizeBytes.CompareTo(b.SizeBytes),
+            FileSortColumn.Date => a.Date.CompareTo(b.Date),
+            _ => CompareText(a.Name, b.Name),
+        };
+        if (result == 0 && column != FileSortColumn.Name)
+            result = CompareText(a.Name, b.Name);
+
+        return ascending ? result : -result;
+    }
+
+    private static int CompareText(string x, string y) =>
+        string.Compare(x, y, StringComparison.CurrentCultureIgnoreCase);
+
+    /// <summary>
+    /// Reorders the collection with Move so the ListView containers (and the selection
+    /// they hold) survive sorting; no Reset, nothing is recreated.
+    /// </summary>
+    private static void SortInPlace(ObservableCollection<FileDisplayItem> items, Comparison<FileDisplayItem> compare)
+    {
+        if (items.Count < 2)
+            return;
+
+        var sorted = items.ToList();
+        sorted.Sort(compare);
+
+        // item -> current index (reference equality: entries are unique per listing)
+        var positions = new Dictionary<FileDisplayItem, int>(items.Count);
+        for (var i = 0; i < items.Count; i++)
+            positions[items[i]] = i;
+
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            var from = positions[sorted[i]];
+            if (from == i)
+                continue;
+
+            items.Move(from, i);
+            positions[sorted[i]] = i;
+            // Move(from, i) shifted the block i..from-1 up by one: refresh their positions.
+            for (var k = i + 1; k <= from; k++)
+                positions[items[k]] = k;
+        }
+    }
 
     public Visibility UsbDebugMenuVisibility =>
 #if DEBUG
@@ -135,9 +280,11 @@ public partial class MainViewModel : ObservableObject
                 SizeText = isDir ? "" : FormatSize(size),
                 FullPath = CombineGpPath(Gp32CurrentPath, name),
                 DateText = "07/12/2026",
+                Date = new DateTime(2026, 12, 7),
                 IconSource = ShellIconProvider.GetForName(name, isDir)
             });
         SmcInfoText = Services.LocalizedStrings.Instance["Msg_MockSmc"];
+        ApplyGpSort();
     }
 
     [RelayCommand]
@@ -315,6 +462,7 @@ public partial class MainViewModel : ObservableObject
                     });
                 }
 
+                ApplyPcSort();
                 return;
             }
 
@@ -325,16 +473,15 @@ public partial class MainViewModel : ObservableObject
             {
                 var dir = new DirectoryInfo(path);
                 var directories = dir.GetDirectories()
-                    .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
                     .Select(d => new FileDisplayItem
                     {
                         Name = d.Name, Type = folderType, IsDirectory = true, FullPath = d.FullName,
+                        Date = d.LastWriteTime,
                         DateText = d.LastWriteTime.ToString("dd/MM/yyyy HH:mm")
                     })
                     .ToList();
 
                 var fileRows = dir.GetFiles()
-                    .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
                     .Select(f => new FileDisplayItem
                     {
                         Name = f.Name,
@@ -342,6 +489,7 @@ public partial class MainViewModel : ObservableObject
                         SizeText = FormatSize(f.Length),
                         SizeBytes = f.Length,
                         FullPath = f.FullName,
+                        Date = f.LastWriteTime,
                         DateText = f.LastWriteTime.ToString("dd/MM/yyyy HH:mm")
                     })
                     .ToList();
@@ -358,12 +506,14 @@ public partial class MainViewModel : ObservableObject
                 ? new FileDisplayItem
                 {
                     Name = "..", Type = folderType, IsDirectory = true, FullPath = parent,
+                    IsParentEntry = true,
                     IconSource = ShellIconProvider.GetForPath(parent, true)
                 }
                 : new FileDisplayItem
                 {
                     Name = "..", Type = Services.LocalizedStrings.Instance["Type_Computer"], IsDirectory = true,
-                    FullPath = PcDrivesLevelPath, IconSource = ShellIconProvider.GetForName("..", true)
+                    FullPath = PcDrivesLevelPath, IsParentEntry = true,
+                    IconSource = ShellIconProvider.GetForName("..", true)
                 });
 
             foreach (var d in dirs)
@@ -378,6 +528,7 @@ public partial class MainViewModel : ObservableObject
                 PcFiles.Add(f);
             }
 
+            ApplyPcSort();
             StartPcFxeIconLoad();
         }
         catch (Exception ex) { StatusMessage = ex.Message; }
@@ -625,12 +776,13 @@ public partial class MainViewModel : ObservableObject
                 Name = "..",
                 Type = Services.LocalizedStrings.Instance["Type_Folder"],
                 IsDirectory = true,
+                IsParentEntry = true,
                 FullPath = GetParentGpPath(Gp32CurrentPath),
                 IconSource = ShellIconProvider.GetForName("..", true)
             });
         }
 
-        foreach (var e in entries.OrderBy(x => !x.IsDirectory).ThenBy(x => x.Name, StringComparer.Ordinal))
+        foreach (var e in entries)
         {
             Gp32Files.Add(new FileDisplayItem
             {
@@ -644,6 +796,7 @@ public partial class MainViewModel : ObservableObject
             });
         }
 
+        ApplyGpSort();
         ApplyCachedGp32Icons();
     }
 

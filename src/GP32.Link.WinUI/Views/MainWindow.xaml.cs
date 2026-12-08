@@ -58,6 +58,7 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
         EnsureAppDataStructure();
         LoadColumnSettings();
         InitializeComponent();
+        LoadSortSettings();
         SetupKeyboardAccelerators();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBorder);
@@ -217,7 +218,11 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
                 GpTypeWidth = GpTypeColumnWidth.Value,
                 GpSizeWidth = GpSizeColumnWidth.Value,
                 GpDateWidth = GpDateColumnWidth.Value,
-                LogPanelHeight = LogPanelHeight.Value
+                LogPanelHeight = LogPanelHeight.Value,
+                PcSortColumn = Vm.PcSortColumn.ToString(),
+                PcSortAscending = Vm.PcSortAscending,
+                GpSortColumn = Vm.GpSortColumn.ToString(),
+                GpSortAscending = Vm.GpSortAscending
             };
             File.WriteAllText(SettingsPath, JsonSerializer.Serialize(settings));
         }
@@ -226,6 +231,50 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
             Debug.WriteLine("Impossibile salvare ui-columns.json.");
         }
     }
+
+    // The ViewModel is created by the XAML, so the sort settings can only be applied
+    // after InitializeComponent: the lists are loaded asynchronously afterwards and
+    // pick the sort up on their own.
+    private void LoadSortSettings()
+    {
+        try
+        {
+            if (!File.Exists(SettingsPath))
+                return;
+
+            var settings = JsonSerializer.Deserialize<ColumnSettings>(File.ReadAllText(SettingsPath));
+            if (settings is null)
+                return;
+
+            if (Enum.TryParse(settings.PcSortColumn, out ViewModels.FileSortColumn pcColumn))
+                Vm.PcSortColumn = pcColumn;
+            if (settings.PcSortAscending is { } pcAscending)
+                Vm.PcSortAscending = pcAscending;
+            if (Enum.TryParse(settings.GpSortColumn, out ViewModels.FileSortColumn gpColumn))
+                Vm.GpSortColumn = gpColumn;
+            if (settings.GpSortAscending is { } gpAscending)
+                Vm.GpSortAscending = gpAscending;
+        }
+        catch
+        {
+            Debug.WriteLine("Impossibile leggere l'ordinamento da ui-columns.json, uso default.");
+        }
+    }
+
+    private void PcHeader_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string column })
+            Vm.SortPcCommand.Execute(column);
+        e.Handled = true;
+    }
+
+    private void GpHeader_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string column })
+            Vm.SortGpCommand.Execute(column);
+        e.Handled = true;
+    }
+
     private void PcPath_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
         => Vm.NavigatePcCommand.Execute(null);
 
@@ -477,5 +526,9 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
         public double GpSizeWidth { get; set; }
         public double GpDateWidth { get; set; }
         public double LogPanelHeight { get; set; }
+        public string? PcSortColumn { get; set; }
+        public bool? PcSortAscending { get; set; }
+        public string? GpSortColumn { get; set; }
+        public bool? GpSortAscending { get; set; }
     }
 }

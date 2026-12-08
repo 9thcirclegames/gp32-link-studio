@@ -153,7 +153,8 @@
                                 <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=PcDateColumnWidth, Mode=TwoWay}"/>
                             </Grid.ColumnDefinitions>
                             <Rectangle Width="16" Height="1" Opacity="0"/>
-                            <TextBlock Grid.Column="1" Text="{Binding L[Col_Name]}" FontWeight="SemiBold" FontSize="12"/>
+                            <views:SortableColumnHeader Grid.Column="1" Title="{Binding L[Col_Name]}"
+                                                         SortState="{Binding PcNameSortState}" Tag="Name" Tapped="PcHeader_Tapped"/>
                             <views:ResizeHandle Grid.Column="2" Background="Transparent"
                                     PointerPressed="ColumnResizer_PointerPressed"
                                     PointerMoved="ColumnResizer_PointerMoved"
@@ -161,7 +162,8 @@
                                     Tag="PcNameType">
                                 <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
                             </views:ResizeHandle>
-                            <TextBlock Grid.Column="3" Text="{Binding L[Col_Type]}" FontWeight="SemiBold" FontSize="12"/>
+                            <views:SortableColumnHeader Grid.Column="3" Title="{Binding L[Col_Type]}"
+                                                         SortState="{Binding PcTypeSortState}" Tag="Type" Tapped="PcHeader_Tapped"/>
                             <views:ResizeHandle Grid.Column="4" Background="Transparent"
                                     PointerPressed="ColumnResizer_PointerPressed"
                                     PointerMoved="ColumnResizer_PointerMoved"
@@ -169,7 +171,8 @@
                                     Tag="PcTypeSize">
                                 <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
                             </views:ResizeHandle>
-                            <TextBlock Grid.Column="5" Text="{Binding L[Col_Size]}" FontWeight="SemiBold" FontSize="12"/>
+                            <views:SortableColumnHeader Grid.Column="5" Title="{Binding L[Col_Size]}"
+                                                         SortState="{Binding PcSizeSortState}" Tag="Size" Tapped="PcHeader_Tapped"/>
                             <views:ResizeHandle Grid.Column="6" Background="Transparent"
                                     PointerPressed="ColumnResizer_PointerPressed"
                                     PointerMoved="ColumnResizer_PointerMoved"
@@ -177,7 +180,8 @@
                                     Tag="PcSizeDate">
                                 <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
                             </views:ResizeHandle>
-                            <TextBlock Grid.Column="7" Text="{Binding L[Col_Date]}" FontWeight="SemiBold" FontSize="12"/>
+                            <views:SortableColumnHeader Grid.Column="7" Title="{Binding L[Col_Date]}"
+                                                         SortState="{Binding PcDateSortState}" Tag="Date" Tapped="PcHeader_Tapped"/>
                         </Grid>
                     </Border>
                     <ListView Grid.Row="2" x:Name="PcList"
@@ -254,7 +258,8 @@
                                 <ColumnDefinition Width="{Binding ElementName=WindowRef, Path=GpDateColumnWidth, Mode=TwoWay}"/>
                             </Grid.ColumnDefinitions>
                             <Rectangle Width="16" Height="1" Opacity="0"/>
-                            <TextBlock Grid.Column="1" Text="{Binding L[Col_Name]}" FontWeight="SemiBold" FontSize="12"/>
+                            <views:SortableColumnHeader Grid.Column="1" Title="{Binding L[Col_Name]}"
+                                                         SortState="{Binding GpNameSortState}" Tag="Name" Tapped="GpHeader_Tapped"/>
                             <views:ResizeHandle Grid.Column="2" Background="Transparent"
                                     PointerPressed="ColumnResizer_PointerPressed"
                                     PointerMoved="ColumnResizer_PointerMoved"
@@ -262,7 +267,8 @@
                                     Tag="GpNameType">
                                 <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
                             </views:ResizeHandle>
-                            <TextBlock Grid.Column="3" Text="{Binding L[Col_Type]}" FontWeight="SemiBold" FontSize="12"/>
+                            <views:SortableColumnHeader Grid.Column="3" Title="{Binding L[Col_Type]}"
+                                                         SortState="{Binding GpTypeSortState}" Tag="Type" Tapped="GpHeader_Tapped"/>
                             <views:ResizeHandle Grid.Column="4" Background="Transparent"
                                     PointerPressed="ColumnResizer_PointerPressed"
                                     PointerMoved="ColumnResizer_PointerMoved"
@@ -270,7 +276,8 @@
                                     Tag="GpTypeSize">
                                 <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
                             </views:ResizeHandle>
-                            <TextBlock Grid.Column="5" Text="{Binding L[Col_Size]}" FontWeight="SemiBold" FontSize="12"/>
+                            <views:SortableColumnHeader Grid.Column="5" Title="{Binding L[Col_Size]}"
+                                                         SortState="{Binding GpSizeSortState}" Tag="Size" Tapped="GpHeader_Tapped"/>
                             <views:ResizeHandle Grid.Column="6" Background="Transparent"
                                     PointerPressed="ColumnResizer_PointerPressed"
                                     PointerMoved="ColumnResizer_PointerMoved"
@@ -278,7 +285,8 @@
                                     Tag="GpSizeDate">
                                 <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
                             </views:ResizeHandle>
-                            <TextBlock Grid.Column="7" Text="{Binding L[Col_Date]}" FontWeight="SemiBold" FontSize="12"/>
+                            <views:SortableColumnHeader Grid.Column="7" Title="{Binding L[Col_Date]}"
+                                                         SortState="{Binding GpDateSortState}" Tag="Date" Tapped="GpHeader_Tapped"/>
                         </Grid>
                     </Border>
                     <ListView Grid.Row="2" x:Name="Gp32List"

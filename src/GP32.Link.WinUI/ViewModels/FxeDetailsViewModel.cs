@@ -63,9 +63,9 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
         _currentIcon = (byte[])_originalIcon.Clone();
         _iconImage = CreateIcon(_currentIcon);
 
-        SizeText = $"{MainViewModel.FormatSize(inspection.FileLength)} ({inspection.FileLength} B)";
-        PayloadText = $"{header.PayloadSize} B";
-        KeyText = $"{header.KeySize} B";
+        SizeText = MainViewModel.FormatSize(inspection.FileLength);
+        PayloadText = FormatByteCount(header.PayloadSize);
+        KeyText = FormatByteCount(header.KeySize);
         TagText = header.ReservedText.Length == 0 ? "-" : header.ReservedText;
         KindText = inspection.IsConsistent
             ? FxeMessages.KindText(inspection.PayloadKind, inspection.PayloadTag)
@@ -305,4 +305,10 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
 
     private static ImageSource CreateIcon(byte[] raw) =>
         FxeIconRenderer.ToBitmap(FxeIconRenderer.ToDialogBgra(raw), FxeIconRenderer.DialogSide);
+
+    /// <summary>Byte-level sizes get a spelled-out unit; multiples keep the KiB/MiB convention of the file lists.</summary>
+    private static string FormatByteCount(long bytes) =>
+        bytes >= 1024
+            ? MainViewModel.FormatSize(bytes)
+            : LocalizedStrings.Fmt(bytes == 1 ? "Fmt_OneByte" : "Fmt_Bytes", bytes);
 }
