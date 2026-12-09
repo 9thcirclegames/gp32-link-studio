@@ -1,27 +1,37 @@
 using GP32.Link.Core.Protocol;
 
-// GP32 Link Studio — CLI diagnostic tool
-// Usage: gp32test <command> [args]
-// Commands: info, ls [path], ids, end
+// GP32 Link Studio CLI diagnostic tool
+// Usage: gp32test <command> [args] [options]
+// Commands: info, ls, ids, put, get, mkdir, rm, rmdir, end
+// Options: --hex, --show-pass
 
 if (args.Length == 0)
 {
     Console.WriteLine("""
         GP32 Link Studio — Test CLI
-        Usage: gp32test <command> [args]
+        Usage: gp32test <command> [args] [options]
           info                    Mostra info SMC (capacità, spazio libero)
-          ls [path]               Lista directory sulla GP32 (default: GP:\)
-          ids                     Mostra PDUID, SMCID, USER, PASS
-          put <localfile> [gpdir] Upload file sulla GP32
-          get <gpfile> <localfile> Download file dalla GP32
+          ls [path]               Lista directory sulla GP32 (default: gp:\)
+          ids [--show-pass]       Mostra PDUID, SMCID, USER; PASS nascosto per impostazione predefinita
+          put <localfile> [gpdir] Carica un file sulla GP32
+          get <gpfile> <localfile> Scarica un file dalla GP32
+          mkdir <gpdir>           Crea una cartella sulla GP32
+          rm <gpfile>             Elimina un file dalla GP32
+          rmdir <gpdir>           Elimina una cartella dalla GP32
           end                     Esce da PC-Link mode
+          --hex                   Mostra i dump esadecimali dei pacchetti USB
+          --show-pass             Con ids, mostra il campo PASS
         """);
     return 1;
 }
 
 var cmd = args[0].ToLowerInvariant();
 
-using var usb = new UsbTransport { VerboseHexDump = args.Contains("--hex") };
+using var usb = new UsbTransport
+{
+    VerboseHexDump = args.Contains("--hex"),
+    EchoToConsole = args.Contains("--hex")
+};
 
 Console.WriteLine($"Connessione a GP32 (VID_0x{Gp32UsbIdentity.VendorId:X4}&PID_0x{Gp32UsbIdentity.ProductId:X4})...");
 try
@@ -57,7 +67,10 @@ try
         {
             var path = args.Length > 1 ? args[1] : null;
             Console.WriteLine($"Listing {Gp32Protocol.MkGpPath(path, true)}");
-            var entries = proto.DirList(path);
+            var listing = proto.ListDirectory(path);
+            if (listing.IsTruncated)
+                Console.WriteLine($"Elenco incompleto: sono mostrati solo i primi {Gp32Limits.MaxListingEntries} elementi.");
+            var entries = listing.Entries;
             Console.WriteLine($"{entries.Count} elementi:");
             foreach (var e in entries)
                 Console.WriteLine($"  {(e.IsDirectory ? "📁" : "📄")} {e.Name}{(e.IsDirectory ? "" : $"  ({e.Size} bytes)")}");
@@ -70,14 +83,17 @@ try
             Console.WriteLine($"PDUID: {ids.PduId}");
             Console.WriteLine($"SMCID: {ids.SmcId}");
             Console.WriteLine($"USER : {System.Text.Encoding.ASCII.GetString(System.Text.Encoding.ASCII.GetBytes(ids.User)).Replace("\0", "")}");
-            Console.WriteLine($"PASS : {System.Text.Encoding.ASCII.GetString(System.Text.Encoding.ASCII.GetBytes(ids.Pass)).Replace("\0", "")}");
+            var pass = System.Text.Encoding.ASCII.GetString(System.Text.Encoding.ASCII.GetBytes(ids.Pass)).Replace("\0", "");
+            Console.WriteLine(args.Contains("--show-pass", StringComparer.Ordinal)
+                ? $"PASS : {pass}"
+                : "PASS : (hidden, use --show-pass to display)");
             break;
         }
 
         case "put":
         {
             if (args.Length < 2) { Console.WriteLine("Usage: put <localfile> [gpdir]"); return 1; }
-            var gpDir = args.Length > 2 ? args[2] : @"GP:\";
+            var gpDir = args.Length > 2 ? args[2] : @"gp:\";
             Console.WriteLine($"Upload {args[1]} → {gpDir}");
             await proto.PutFileAsync(args[1], gpDir, Path.GetFileName(args[1]),
                 new Progress<long>(b => Console.Write($"\r  {b} bytes...")));
@@ -136,4 +152,3 @@ catch (Exception ex)
 }
 
 return 0;
-// patch placeholder

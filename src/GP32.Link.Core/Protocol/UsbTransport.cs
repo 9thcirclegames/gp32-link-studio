@@ -2,16 +2,13 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace GP32.Link.Core.Protocol;
 
-/// <summary>
-/// Low-level USB transport using WinUSB (winusb.dll) via P/Invoke.
-/// Includes detailed diagnostics: every API call logs its result and GetLastError.
-/// </summary>
-public sealed class UsbTransport : IDisposable
+/// <summary>Low-level USB transport using WinUSB (winusb.dll) via P/Invoke.</summary>
+public sealed class UsbTransport : IUsbTransport, IDisposable, IUsbLink
 {
-    // ── P/Invoke declarations ────────────────────────────────
-
     private static class Kernel32
     {
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
@@ -22,9 +19,6 @@ public sealed class UsbTransport : IDisposable
 
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern bool CloseHandle(IntPtr hObject);
-
-        [DllImport("kernel32.dll")]
-        public static extern int GetLastError();
     }
 
     private static class SetupApi
@@ -60,6 +54,10 @@ public sealed class UsbTransport : IDisposable
 
         [DllImport(Dll, SetLastError = true)]
         public static extern bool WinUsb_Free(IntPtr InterfaceHandle);
+
+        [DllImport(Dll, SetLastError = true)]
+        public static extern bool WinUsb_SetPipePolicy(
+            IntPtr InterfaceHandle, byte PipeID, uint PolicyType, uint ValueLength, ref uint Value);
 
         [DllImport(Dll, SetLastError = true)]
         public static extern bool WinUsb_QueryInterfaceSettings(
@@ -114,114 +112,225 @@ public sealed class UsbTransport : IDisposable
         public byte Interval;
     }
 
-    // ── Constants ────────────────────────────────────────────
-
-    private const uint GENERIC_READ  = 0x80000000;
+    private const uint GENERIC_READ = 0x80000000;
     private const uint GENERIC_WRITE = 0x40000000;
-    private const uint FILE_SHARE_READ  = 0x01;
+    private const uint FILE_SHARE_READ = 0x01;
     private const uint FILE_SHARE_WRITE = 0x02;
     private const uint OPEN_EXISTING = 3;
     private const uint FILE_FLAG_OVERLAPPED = 0x40000000;
+    private const uint PIPE_TRANSFER_TIMEOUT = 0x03;
     private static readonly IntPtr INVALID_HANDLE_VALUE = new(-1);
 
-    // ── Fields ───────────────────────────────────────────────
-
+    private readonly object _lifecycleGate = new();
+    private readonly DiagLogBuffer _diagLog = new(DiagLogBuffer.DiagLogCapacity);
     private IntPtr _fileHandle = IntPtr.Zero;
     private IntPtr _winUsbHandle = IntPtr.Zero;
-    private bool _disposed;
+    private int _disposed;
+    private int _readTimeoutMs = DefaultTimeoutMs;
+    private int _writeTimeoutMs = DefaultTimeoutMs;
+    private int _redactionDepth;
 
-    /// <summary>Diagnostic log — each entry is a step with result.</summary>
-    public List<string> DiagLog { get; } = new();
+    public const int DefaultTimeoutMs = 30_000;
 
-    /// <summary>When true, logs hex dump of every USB packet sent/received.</summary>
+    /// <summary>A snapshot of the newest diagnostic entries.</summary>
+    public IReadOnlyList<string> DiagLog => _diagLog.Snapshot();
+
+    /// <summary>Total number of diagnostic entries added during this transport's lifetime.</summary>
+    public long DiagCount => _diagLog.TotalCount;
+
+    /// <summary>Returns diagnostics added after a total-count cursor.</summary>
+    public IReadOnlyList<string> DiagSince(long start) => _diagLog.Since(start);
+
+    /// <summary>Enables hex dumps of packets sent and received.</summary>
     public bool VerboseHexDump { get; set; }
 
-    public bool IsConnected => _winUsbHandle != IntPtr.Zero;
+    /// <summary>Enables echoing diagnostic entries to standard error.</summary>
+    public bool EchoToConsole { get; set; }
 
-    private void Log(string msg)
+    public bool IsConnected
     {
-        DiagLog.Add(msg);
-        Console.Error.WriteLine($"[USB] {msg}");
+        get
+        {
+            lock (_lifecycleGate)
+                return _winUsbHandle != IntPtr.Zero;
+        }
     }
 
-    private static string HexDump(byte[] data, int maxBytes = 32)
+    /// <summary>IN-pipe transfer timeout in milliseconds; must be positive because WinUSB treats zero as no timeout.</summary>
+    public int ReadTimeoutMs
     {
-        var sb = new StringBuilder();
-        int n = Math.Min(data.Length, maxBytes);
-        for (int i = 0; i < n; i++) sb.Append($"{data[i]:X2} ");
-        if (data.Length > maxBytes) sb.Append("...");
-        return sb.ToString();
+        get => Volatile.Read(ref _readTimeoutMs);
+        set
+        {
+            lock (_lifecycleGate)
+            {
+                ThrowIfDisposed();
+                ValidateTimeout(value, nameof(ReadTimeoutMs));
+                if (_winUsbHandle != IntPtr.Zero)
+                    ApplyPipeTimeout(Gp32UsbIdentity.EndpointIn, value, "ReadTimeout");
+                Volatile.Write(ref _readTimeoutMs, value);
+            }
+        }
+    }
+
+    /// <summary>OUT-pipe transfer timeout in milliseconds; must be positive because WinUSB treats zero as no timeout.</summary>
+    public int WriteTimeoutMs
+    {
+        get => Volatile.Read(ref _writeTimeoutMs);
+        set
+        {
+            lock (_lifecycleGate)
+            {
+                ThrowIfDisposed();
+                ValidateTimeout(value, nameof(WriteTimeoutMs));
+                if (_winUsbHandle != IntPtr.Zero)
+                    ApplyPipeTimeout(Gp32UsbIdentity.EndpointOut, value, "WriteTimeout");
+                Volatile.Write(ref _writeTimeoutMs, value);
+            }
+        }
+    }
+
+    /// <summary>Current number of active reply-redaction scopes.</summary>
+    public int ReplyRedactionDepth => Math.Max(0, Volatile.Read(ref _redactionDepth));
+
+    /// <summary>Adds a diagnostic entry to the bounded transport log.</summary>
+    public void LogDiagnostic(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        Log(message);
+    }
+
+    private void Log(string message)
+    {
+        _diagLog.Add(message);
+        if (EchoToConsole)
+            Console.Error.WriteLine($"[USB] {message}");
+    }
+
+    private static void ValidateTimeout(int value, string parameterName)
+    {
+        // WinUSB interprets zero as no timeout, so reject it as well as negative values.
+        if (value <= 0)
+            throw new ArgumentOutOfRangeException(parameterName, "Il timeout deve essere maggiore di zero.");
+    }
+
+    private void ApplyPipeTimeout(byte pipe, int timeoutMs, string operation)
+    {
+        uint timeout = (uint)timeoutMs;
+        if (WinUsb.WinUsb_SetPipePolicy(_winUsbHandle, pipe, PIPE_TRANSFER_TIMEOUT,
+            sizeof(uint), ref timeout))
+            return;
+
+        int error = Marshal.GetLastWin32Error();
+        Log($"FAIL: WinUsb_SetPipePolicy {operation} endpoint=0x{pipe:X2} error {error} ({new Win32Exception(error).Message})");
+        throw UsbLinkException.FromWin32($"SetPipePolicy {operation}", error);
     }
 
     // ── Connect ──────────────────────────────────────────────
 
     public void Connect()
     {
-        // Step 1: find device path
-        Log("Step 1: searching device path for VID_0EB6&PID_3232...");
-        string? path = FindDevicePath(Gp32UsbIdentity.VendorId, Gp32UsbIdentity.ProductId);
-        if (path is null)
+        ThrowIfDisposed();
+        lock (_lifecycleGate)
         {
-            Log("FAIL: device path not found");
-            throw new InvalidOperationException("GP32 non enumerata. Verifica cavo e PC-Link mode.");
-        }
-        Log($"OK: device path = {path}");
+            ThrowIfDisposed();
+            if (_winUsbHandle != IntPtr.Zero)
+                throw new InvalidOperationException("Il trasporto USB è già connesso.");
 
-        // Step 2: CreateFile — try WITHOUT overlapped first, then WITH
-        foreach (var useOverlapped in new[] { false, true })
-        {
-            uint flags = useOverlapped ? FILE_FLAG_OVERLAPPED : 0;
-            Log($"Step 2: CreateFile (overlapped={useOverlapped})...");
-            _fileHandle = Kernel32.CreateFile(path,
-                GENERIC_READ | GENERIC_WRITE,
-                FILE_SHARE_READ | FILE_SHARE_WRITE,
-                IntPtr.Zero, OPEN_EXISTING, flags, IntPtr.Zero);
-
-            if (_fileHandle == INVALID_HANDLE_VALUE || _fileHandle == IntPtr.Zero)
+            try
             {
-                int err = Kernel32.GetLastError();
-                Log($"FAIL: CreateFile error {err} ({new Win32Exception(err).Message})");
-                continue;
-            }
-            Log($"OK: file handle = 0x{_fileHandle.ToInt64():X}");
+                Log($"Searching device path for {Gp32UsbIdentity.HardwareId}...");
+                string? path = FindDevicePath(Gp32UsbIdentity.VendorId, Gp32UsbIdentity.ProductId);
+                if (path is null)
+                {
+                    Log("FAIL: device path not found");
+                    throw UsbLinkException.DeviceNotEnumerated("Connect (verifica cavo e PC-Link mode)");
+                }
+                Log($"OK: device path = {Gp32Packet.Escape(path)}");
 
-            // Step 3: WinUsb_Initialize
-            Log("Step 3: WinUsb_Initialize...");
-            bool ok = WinUsb.WinUsb_Initialize(_fileHandle, out _winUsbHandle);
-            if (!ok)
+                int lastError = 0;
+                string lastOperation = "CreateFile";
+
+                // Preserve both modes: the non-overlapped attempt is required for hardware compatibility.
+                foreach (var useOverlapped in new[] { false, true })
+                {
+                    uint flags = useOverlapped ? FILE_FLAG_OVERLAPPED : 0;
+                    Log($"CreateFile (overlapped={useOverlapped})...");
+                    _fileHandle = Kernel32.CreateFile(path,
+                        GENERIC_READ | GENERIC_WRITE,
+                        FILE_SHARE_READ | FILE_SHARE_WRITE,
+                        IntPtr.Zero, OPEN_EXISTING, flags, IntPtr.Zero);
+
+                    if (_fileHandle == INVALID_HANDLE_VALUE || _fileHandle == IntPtr.Zero)
+                    {
+                        lastError = Marshal.GetLastWin32Error();
+                        lastOperation = "CreateFile";
+                        Log($"FAIL: CreateFile error {lastError} ({new Win32Exception(lastError).Message})");
+                        _fileHandle = IntPtr.Zero;
+                        continue;
+                    }
+                    Log($"OK: file handle = 0x{_fileHandle.ToInt64():X}");
+
+                    Log("WinUsb_Initialize...");
+                    bool initialized = WinUsb.WinUsb_Initialize(_fileHandle, out IntPtr interfaceHandle);
+                    if (!initialized || interfaceHandle == IntPtr.Zero)
+                    {
+                        lastError = Marshal.GetLastWin32Error();
+                        lastOperation = "WinUsb_Initialize";
+                        Log($"FAIL: WinUsb_Initialize error {lastError} ({new Win32Exception(lastError).Message}), handle=0x{_fileHandle.ToInt64():X}");
+                        if (interfaceHandle != IntPtr.Zero)
+                        {
+                            if (!WinUsb.WinUsb_Free(interfaceHandle))
+                            {
+                                int freeError = Marshal.GetLastWin32Error();
+                                Log($"WARN: WinUsb_Free error {freeError}");
+                            }
+                        }
+                        ReleaseFileHandle(logFailures: true);
+                        continue;
+                    }
+
+                    _winUsbHandle = interfaceHandle;
+                    Log($"OK: WinUSB handle = 0x{_winUsbHandle.ToInt64():X}");
+                    break;
+                }
+
+                if (_winUsbHandle == IntPtr.Zero)
+                    throw UsbLinkException.FromWin32(lastOperation, lastError);
+
+                ApplyPipeTimeout(Gp32UsbIdentity.EndpointIn, _readTimeoutMs, "ReadTimeout");
+                ApplyPipeTimeout(Gp32UsbIdentity.EndpointOut, _writeTimeoutMs, "WriteTimeout");
+
+                Log("WinUsb_QueryInterfaceSettings...");
+                if (WinUsb.WinUsb_QueryInterfaceSettings(_winUsbHandle, 0, out var iface))
+                {
+                    Log($"OK: interface class=0x{iface.bInterfaceClass:X2} endpoints={iface.bNumEndpoints} alt={iface.bAlternateSetting}");
+                }
+                else
+                {
+                    int error = Marshal.GetLastWin32Error();
+                    Log($"WARN: QueryInterfaceSettings error {error}");
+                }
+
+                Log("Enumerating pipes...");
+                for (byte i = 0; i < 4; i++)
+                {
+                    if (WinUsb.WinUsb_QueryPipe(_winUsbHandle, 0, i, out var pipe))
+                    {
+                        Log($"  pipe[{i}]: id=0x{pipe.PipeId:X2} type={pipe.PipeType} maxpkt={pipe.MaximumPacketSize}");
+                    }
+                    else
+                    {
+                        int error = Marshal.GetLastWin32Error();
+                        Log($"WARN: QueryPipe[{i}] error {error}");
+                    }
+                }
+            }
+            catch
             {
-                int err = Kernel32.GetLastError();
-                Log($"FAIL: WinUsb_Initialize error {err} ({new Win32Exception(err).Message}), handle=0x{_fileHandle.ToInt64():X}");
-                Kernel32.CloseHandle(_fileHandle);
-                _fileHandle = IntPtr.Zero;
-                continue; // try next flag combination
+                ReleaseHandles(logFailures: true);
+                throw;
             }
-            Log($"OK: WinUSB handle = 0x{_winUsbHandle.ToInt64():X}");
-            break; // success
-        }
-
-        if (_winUsbHandle == IntPtr.Zero)
-            throw new InvalidOperationException(
-                "WinUsb_Initialize fallito con entrambi i flag. Vedi DiagLog per dettagli.");
-
-        // Step 4: query interface descriptor
-        Log("Step 4: WinUsb_QueryInterfaceSettings...");
-        if (WinUsb.WinUsb_QueryInterfaceSettings(_winUsbHandle, 0, out var iface))
-        {
-            Log($"OK: interface class=0x{iface.bInterfaceClass:X2} endpoints={iface.bNumEndpoints} alt={iface.bAlternateSetting}");
-        }
-        else
-        {
-            int err = Kernel32.GetLastError();
-            Log($"WARN: QueryInterfaceSettings error {err}");
-        }
-
-        // Step 5: query pipes
-        Log("Step 5: enumerating pipes...");
-        for (byte i = 0; i < 4; i++)
-        {
-            if (WinUsb.WinUsb_QueryPipe(_winUsbHandle, 0, i, out var pipe))
-                Log($"  pipe[{i}]: id=0x{pipe.PipeId:X2} type={pipe.PipeType} maxpkt={pipe.MaximumPacketSize}");
         }
     }
 
@@ -229,62 +338,99 @@ public sealed class UsbTransport : IDisposable
 
     public void Write(ReadOnlySpan<byte> packet)
     {
-        EnsureConnected();
-        var buf = new byte[Gp32UsbIdentity.PacketSize];
-        packet.CopyTo(buf);
+        ThrowIfDisposed();
+        if (packet.Length > Gp32UsbIdentity.PacketSize)
+            throw new ArgumentException($"Il pacchetto supera {Gp32UsbIdentity.PacketSize} byte.", nameof(packet));
 
-        if (VerboseHexDump) Log($"TX >> {HexDump(buf)}");
-
-        bool ok = WinUsb.WinUsb_WritePipe(_winUsbHandle, Gp32UsbIdentity.EndpointOut,
-            buf, buf.Length, out int written, IntPtr.Zero);
-        if (!ok)
+        lock (_lifecycleGate)
         {
-            int err = Kernel32.GetLastError();
-            throw new IOException($"WritePipe error {err} ({new Win32Exception(err).Message})");
+            ThrowIfDisposed();
+            EnsureConnected();
+            var buf = new byte[Gp32UsbIdentity.PacketSize];
+            packet.CopyTo(buf);
+
+            if (VerboseHexDump)
+                Log($"TX >> {HexDump(buf)}");
+
+            bool ok = WinUsb.WinUsb_WritePipe(_winUsbHandle, Gp32UsbIdentity.EndpointOut,
+                buf, buf.Length, out int written, IntPtr.Zero);
+            if (!ok)
+            {
+                int error = Marshal.GetLastWin32Error();
+                throw UsbLinkException.FromWin32("WritePipe", error);
+            }
+            if (written != buf.Length)
+                throw UsbLinkException.ShortTransfer("WritePipe", written, buf.Length);
         }
-        if (written != buf.Length)
-            throw new IOException($"Write incompleto: {written}/{buf.Length}");
     }
 
     public byte[] Read()
     {
-        EnsureConnected();
-        var buf = new byte[Gp32UsbIdentity.PacketSize];
-        bool ok = WinUsb.WinUsb_ReadPipe(_winUsbHandle, Gp32UsbIdentity.EndpointIn,
-            buf, buf.Length, out int read, IntPtr.Zero);
-        if (!ok)
+        ThrowIfDisposed();
+        lock (_lifecycleGate)
         {
-            int err = Kernel32.GetLastError();
-            throw new IOException($"ReadPipe error {err} ({new Win32Exception(err).Message})");
+            ThrowIfDisposed();
+            EnsureConnected();
+            var buf = new byte[Gp32UsbIdentity.PacketSize];
+            bool ok = WinUsb.WinUsb_ReadPipe(_winUsbHandle, Gp32UsbIdentity.EndpointIn,
+                buf, buf.Length, out int read, IntPtr.Zero);
+            if (!ok)
+            {
+                int error = Marshal.GetLastWin32Error();
+                throw UsbLinkException.FromWin32("ReadPipe", error);
+            }
+            if (read != Gp32UsbIdentity.PacketSize)
+                throw UsbLinkException.ShortTransfer("ReadPipe", read, Gp32UsbIdentity.PacketSize);
+
+            bool redacted = Volatile.Read(ref _redactionDepth) > 0;
+            if (VerboseHexDump || redacted)
+                Log(FormatPacket(buf, redacted));
+            return buf;
         }
-        if (read != Gp32UsbIdentity.PacketSize)
-            throw new IOException($"Read incompleta: {read}/{Gp32UsbIdentity.PacketSize}");
-        if (VerboseHexDump) Log($"RX << {HexDump(buf)}");
-        return buf;
     }
 
     public void SendCommand(Gp32Command cmd)
     {
-        var pkt = new byte[Gp32UsbIdentity.PacketSize];
-        pkt[0] = (byte)cmd;
-        Write(pkt);
+        ThrowIfDisposed();
+        byte[] packet = Gp32Packet.Command(cmd);
+        Write(packet);
     }
 
     public void SendCommandWithPath(Gp32Command cmd, string gpPath)
     {
-        // Original protocol sends command and path as SEPARATE packets
-        SendCommand(cmd);
-        SendPath(gpPath);
+        ThrowIfDisposed();
+        byte[] commandPacket = Gp32Packet.Command(cmd);
+        byte[] pathPacket = Gp32Packet.Path(gpPath);
+        Write(commandPacket);
+        Write(pathPacket);
     }
 
     /// <summary>Send just the path packet: [length][path bytes].</summary>
     public void SendPath(string gpPath)
     {
-        var pkt = new byte[Gp32UsbIdentity.PacketSize];
-        var pathBytes = Encoding.ASCII.GetBytes(gpPath);
-        pkt[0] = (byte)pathBytes.Length;
-        Array.Copy(pathBytes, 0, pkt, 1, Math.Min(pathBytes.Length, pkt.Length - 1));
-        Write(pkt);
+        ThrowIfDisposed();
+        byte[] packet = Gp32Packet.Path(gpPath);
+        Write(packet);
+    }
+
+    /// <summary>Formats a packet for diagnostics without exposing reply bytes when redacted.</summary>
+    public static string FormatPacket(byte[] packet, bool redacted)
+    {
+        ArgumentNullException.ThrowIfNull(packet);
+        return redacted
+            ? $"RX << (redacted, {packet.Length} bytes)"
+            : $"RX << {HexDump(packet)}";
+    }
+
+    private static string HexDump(byte[] data, int maxBytes = 32)
+    {
+        var sb = new StringBuilder();
+        int count = Math.Min(data.Length, maxBytes);
+        for (int i = 0; i < count; i++)
+            sb.Append($"{data[i]:X2} ");
+        if (data.Length > maxBytes)
+            sb.Append("...");
+        return sb.ToString();
     }
 
     // ── Device path discovery ────────────────────────────────
@@ -294,7 +440,11 @@ public sealed class UsbTransport : IDisposable
         var usbGuid = new Guid("A5DCBF10-6530-11D2-901F-00C04FB951ED"); // GUID_DEVINTERFACE_USB_DEVICE
         IntPtr hDevInfo = SetupApi.SetupDiGetClassDevs(ref usbGuid, null, IntPtr.Zero,
             SetupApi.DIGCF_PRESENT | SetupApi.DIGCF_DEVICEINTERFACE);
-        if (hDevInfo == INVALID_HANDLE_VALUE) return null;
+        if (hDevInfo == INVALID_HANDLE_VALUE)
+        {
+            _ = Marshal.GetLastWin32Error();
+            return null;
+        }
 
         try
         {
@@ -302,13 +452,19 @@ public sealed class UsbTransport : IDisposable
             {
                 cbSize = (uint)Marshal.SizeOf<SP_DEVICE_INTERFACE_DATA>()
             };
+            bool hasNext;
             for (uint i = 0;
-                 SetupApi.SetupDiEnumDeviceInterfaces(hDevInfo, IntPtr.Zero, ref usbGuid, i, ref ifaceData);
+                 (hasNext = SetupApi.SetupDiEnumDeviceInterfaces(hDevInfo, IntPtr.Zero, ref usbGuid, i, ref ifaceData));
                  i++)
             {
-                SetupApi.SetupDiGetDeviceInterfaceDetail(hDevInfo, ref ifaceData,
+                bool sizeQuerySucceeded = SetupApi.SetupDiGetDeviceInterfaceDetail(hDevInfo, ref ifaceData,
                     IntPtr.Zero, 0, out uint requiredSize, IntPtr.Zero);
-                if (requiredSize == 0) continue;
+                if (!sizeQuerySucceeded)
+                {
+                    _ = Marshal.GetLastWin32Error();
+                }
+                if (requiredSize == 0)
+                    continue;
 
                 IntPtr buf = Marshal.AllocHGlobal((int)requiredSize);
                 try
@@ -322,41 +478,123 @@ public sealed class UsbTransport : IDisposable
                             path.Contains($"pid_{pid:X4}", StringComparison.OrdinalIgnoreCase))
                             return path;
                     }
+                    else
+                    {
+                        _ = Marshal.GetLastWin32Error();
+                    }
                 }
-                finally { Marshal.FreeHGlobal(buf); }
+                finally
+                {
+                    Marshal.FreeHGlobal(buf);
+                }
+            }
+
+            if (!hasNext)
+            {
+                _ = Marshal.GetLastWin32Error();
             }
         }
-        finally { SetupApi.SetupDiDestroyDeviceInfoList(hDevInfo); }
+        finally
+        {
+            if (!SetupApi.SetupDiDestroyDeviceInfoList(hDevInfo))
+            {
+                _ = Marshal.GetLastWin32Error();
+            }
+        }
         return null;
     }
 
-    // ── Cleanup ──────────────────────────────────────────────
+    // ── Cleanup and redaction ────────────────────────────────
 
     private void EnsureConnected()
     {
-        if (!IsConnected)
+        if (_winUsbHandle == IntPtr.Zero)
             throw new InvalidOperationException("Non connesso. Chiama Connect() prima.");
+    }
+
+    private void ThrowIfDisposed()
+    {
+        if (Volatile.Read(ref _disposed) != 0)
+            throw new ObjectDisposedException(nameof(UsbTransport));
     }
 
     public void Disconnect()
     {
+        lock (_lifecycleGate)
+            ReleaseHandles(logFailures: true);
+    }
+
+    public IDisposable RedactReplies()
+    {
+        ThrowIfDisposed();
+        Interlocked.Increment(ref _redactionDepth);
+        return new RedactionScope(this);
+    }
+
+    private void EndRedaction()
+    {
+        Interlocked.Decrement(ref _redactionDepth);
+    }
+
+    private void ReleaseFileHandle(bool logFailures)
+    {
+        if (_fileHandle == IntPtr.Zero || _fileHandle == INVALID_HANDLE_VALUE)
+            return;
+
+        IntPtr handle = _fileHandle;
+        _fileHandle = IntPtr.Zero;
+        bool closed = Kernel32.CloseHandle(handle);
+        if (!closed && logFailures)
+        {
+            int error = Marshal.GetLastWin32Error();
+            Log($"WARN: CloseHandle error {error}");
+        }
+    }
+
+    private void ReleaseHandles(bool logFailures)
+    {
         if (_winUsbHandle != IntPtr.Zero)
         {
-            WinUsb.WinUsb_Free(_winUsbHandle);
+            IntPtr handle = _winUsbHandle;
             _winUsbHandle = IntPtr.Zero;
+            bool freed = WinUsb.WinUsb_Free(handle);
+            if (!freed && logFailures)
+            {
+                int error = Marshal.GetLastWin32Error();
+                Log($"WARN: WinUsb_Free error {error}");
+            }
         }
-        if (_fileHandle != IntPtr.Zero && _fileHandle != INVALID_HANDLE_VALUE)
+        ReleaseFileHandle(logFailures);
+    }
+
+    private void Dispose(bool disposing)
+    {
+        lock (_lifecycleGate)
         {
-            Kernel32.CloseHandle(_fileHandle);
-            _fileHandle = IntPtr.Zero;
+            if (Volatile.Read(ref _disposed) != 0)
+                return;
+            Volatile.Write(ref _disposed, 1);
+            ReleaseHandles(logFailures: disposing);
         }
     }
 
     public void Dispose()
     {
-        if (_disposed) return;
-        Disconnect();
-        _disposed = true;
+        Dispose(disposing: true);
         GC.SuppressFinalize(this);
+    }
+
+    ~UsbTransport()
+    {
+        ReleaseHandles(logFailures: false);
+    }
+
+    private sealed class RedactionScope : IDisposable
+    {
+        private UsbTransport? _owner;
+
+        public RedactionScope(UsbTransport owner) => _owner = owner;
+
+        public void Dispose() => Interlocked.Exchange(ref _owner, null)?.EndRedaction();
     }
 }

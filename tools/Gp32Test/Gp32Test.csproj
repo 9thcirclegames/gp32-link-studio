@@ -14,8 +14,4 @@
     <ProjectReference Include="..\..\src\GP32.Link.Core\GP32.Link.Core.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <None Include="lib\libusb0.dll" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
 </Project>

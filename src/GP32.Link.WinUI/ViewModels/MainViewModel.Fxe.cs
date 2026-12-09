@@ -1,9 +1,12 @@
-using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using GP32.Link.Core;
 using GP32.Link.Core.Fxe;
+using GP32.Link.Core.Logging;
+using GP32.Link.Core.Protocol;
 using GP32.Link.WinUI.Services;
 using GP32.Link.WinUI.Views;
+using GP32.Link.Core.Localization;
 
 namespace GP32.Link.WinUI.ViewModels;
 
@@ -12,8 +15,14 @@ public enum FilePane { Pc, Gp32 }
 // .fxe support: icons in the file lists, the Details dialog and its log lines.
 public partial class MainViewModel
 {
+    private const int PruneEveryStores = 200; // Keeps growth to about 200 entries beyond the 2,000-entry cap between prunes.
+
     private CancellationTokenSource? _pcIconLoad;
-    private FxeHeaderCache? _gp32HeaderCache;
+    private volatile FxeHeaderCache? _gp32HeaderCache;
+    private static int _gp32HeaderCachePruneStarted;
+    private static readonly object _gp32HeaderCachePruneLock = new();
+    private readonly object _gp32HeaderCacheStoreSync = new();
+    private long _gp32HeaderCacheStoresSincePrune;
     private bool _fxeDetailsBusy;
 
     private sealed record FxeLoad(FxeInspection? Inspection, FxeException? Error);
@@ -27,17 +36,82 @@ public partial class MainViewModel
 
     partial void OnSelectedGp32FileChanged(FileDisplayItem? value) => NotifyDetailsCommands();
 
-    private static string AppDataRoot => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GP32.Link.WinUI");
+    internal string FxeBackupDirectory => AppPaths.Default.FxeBackups;
 
-    internal string FxeBackupDirectory => Path.Combine(AppDataRoot, "backups", "fxe");
+    private void SetGp32Card(uint capacity, string? smcId)
+    {
+        var cache = new FxeHeaderCache(
+            AppPaths.Default.FxeHeaderCache,
+            FxeHeaderCache.CardKey(smcId, capacity));
+        lock (_gp32HeaderCacheStoreSync)
+        {
+            _gp32HeaderCache = cache;
+            Interlocked.Exchange(ref _gp32HeaderCacheStoresSincePrune, 0);
+        }
 
-    private FxeHeaderCache Gp32HeaderCache =>
-        _gp32HeaderCache ??= new FxeHeaderCache(Path.Combine(AppDataRoot, "cache", "fxe-headers"));
+        if (Interlocked.Exchange(ref _gp32HeaderCachePruneStarted, 1) == 0)
+            StartGp32HeaderCachePrune(cache);
+    }
 
-    internal void LogFxe(string key, params object?[] args) => AppendUiLog(LocalizedStrings.Fmt(key, args));
+    private void ClearGp32Card()
+    {
+        lock (_gp32HeaderCacheStoreSync)
+        {
+            _gp32HeaderCache = null;
+            Interlocked.Exchange(ref _gp32HeaderCacheStoresSincePrune, 0);
+        }
+    }
 
-    internal static string FormatFileDate(DateTime time) => time.ToString("dd/MM/yyyy HH:mm");
+    private static void StartGp32HeaderCachePrune(FxeHeaderCache cache)
+    {
+        _ = Task.Run(() =>
+        {
+            lock (_gp32HeaderCachePruneLock)
+            {
+                try
+                {
+                    cache.Prune();
+                }
+                catch (Exception)
+                {
+                    // Pruning is cosmetic and has no suitable localized log key.
+                }
+            }
+        });
+    }
+
+    private void StoreGp32Header(FxeHeaderCache cache, string gp32Path, long size, ReadOnlySpan<byte> header)
+    {
+        if (!cache.Store(gp32Path, size, header))
+            return;
+
+        long stores;
+        lock (_gp32HeaderCacheStoreSync)
+        {
+            if (!ReferenceEquals(cache, _gp32HeaderCache))
+                return;
+
+            stores = Interlocked.Increment(ref _gp32HeaderCacheStoresSincePrune);
+        }
+
+        if (stores % PruneEveryStores == 0)
+            StartGp32HeaderCachePrune(cache);
+    }
+
+    private async Task<string?> ReadSmcIdAsync(Gp32Protocol protocol)
+    {
+        try
+        {
+            return await Task.Run(protocol.GetSmcId);
+        }
+        catch (Exception ex) when (!protocol.RequiresReconnect(ex))
+        {
+            return null;
+        }
+    }
+
+
+    internal static string FormatFileDate(DateTime time) => UiFormat.FileDate(time, LocalizedStrings.Instance.Culture);
 
     // ── Details commands ─────────────────────────────────────
 
@@ -48,7 +122,7 @@ public partial class MainViewModel
     private bool CanShowGp32Details() => CanShowDetailsFor(FilePane.Gp32);
 
     private bool CanShowDetailsFor(FilePane pane) =>
-        !_fxeDetailsBusy && (pane == FilePane.Gp32 ? SelectedGp32File : SelectedPcFile)?.IsFxe == true;
+        !_fxeDetailsBusy && !IsBatchRunning && (pane == FilePane.Gp32 ? SelectedGp32File : SelectedPcFile)?.IsFxe == true;
 
     private void NotifyDetailsCommands()
     {
@@ -113,37 +187,53 @@ public partial class MainViewModel
     // Returns null when the transfer itself failed; the status bar already says why.
     private async Task<FxeLoad?> FetchGp32LoadAsync(FileDisplayItem item)
     {
-        var tempDirectory = Path.Combine(AppDataRoot, "cache", "fxe-tmp");
+        if (item.SizeBytes > FxeLayout.MaxFileSize)
+        {
+            StatusMessage = LocalizedStrings.Fmt(UiKeys.Msg_FxeTooLarge, item.Name);
+            LogLocalized(UiKeys.Log_FxeOpenFailed, item.Name, StatusMessage);
+            return null;
+        }
+
+        var tempDirectory = AppPaths.Default.FxeTemp;
         var tempFile = Path.Combine(tempDirectory, $"{Guid.NewGuid():N}.fxe");
-        LogFxe("Log_FxeGp32Fetch", item.Name);
+        LogLocalized(UiKeys.Log_FxeGp32Fetch, item.Name);
         ProgressValue = 0;
+        var progressTicket = _progress.Begin();
 
         try
         {
             Directory.CreateDirectory(tempDirectory);
             var download = await ExecuteUsbOperationAsync(
-                command: "get",
+                command: LogCommand.Get,
                 path: item.FullPath,
-                startMessage: LocalizedStrings.Fmt("Msg_FxeGp32Start", item.Name),
+                startMessage: LocalizedStrings.Fmt(UiKeys.Msg_FxeGp32Start, item.Name),
                 work: async protocol =>
                 {
                     long transferred = 0;
-                    await using var fs = File.Create(tempFile);
-                    await protocol.GetFileAsync(item.FullPath, fs, new Progress<long>(b =>
+                    var progress = new Progress<long>(b =>
                     {
-                        transferred = b;
-                        ProgressValue = item.SizeBytes > 0 ? b * 100.0 / item.SizeBytes : 0;
-                    }));
+                        if (_progress.IsCurrent(progressTicket))
+                        {
+                            transferred = b;
+                            ProgressValue = item.SizeBytes > 0 ? b * 100.0 / item.SizeBytes : 0;
+                        }
+                    });
+                    await using var fs = File.Create(tempFile);
+                    await Task.Run(() => protocol.GetFileAsync(
+                        item.FullPath, fs, progress, maxSize: FxeLayout.MaxFileSize));
                     return new UsbOperationResult<bool>(true, transferred);
                 });
 
             if (!download.Success)
                 return null;
 
+            _progress.Invalidate();
+
             var load = await InspectAsync(tempFile);
             if (load.Inspection is { } inspection)
             {
-                Gp32HeaderCache.Store(item.FullPath, item.SizeBytes, inspection.Header.Raw);
+                if (_gp32HeaderCache is { } cache)
+                    StoreGp32Header(cache, item.FullPath, item.SizeBytes, inspection.Header.Raw);
                 ApplyGp32Icon(item);
             }
 
@@ -151,12 +241,14 @@ public partial class MainViewModel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            StatusMessage = LocalizedStrings.Fmt("Msg_Error", ex.Message);
-            LogFxe("Log_FxeOpenFailed", item.Name, ex.Message);
+            _progress.Invalidate();
+            StatusMessage = ErrorText.Status(ex);
+            LogLocalized(UiKeys.Log_FxeOpenFailed, item.Name, StatusMessage);
             return null;
         }
         finally
         {
+            _progress.Invalidate();
             TryDelete(tempFile);
         }
     }
@@ -166,45 +258,31 @@ public partial class MainViewModel
         var details = new FxeDetailsViewModel(this, source, item.Name, item.FullPath, load.Inspection, load.Error, modified);
         if (load.Error is not null)
         {
-            LogFxe("Log_FxeOpenFailed", item.Name, FxeMessages.Describe(load.Error));
+            LogLocalized(UiKeys.Log_FxeOpenFailed, item.Name, FxeMessages.Describe(load.Error));
         }
         else
         {
             details.LogOpened();
             if (load.Inspection is { IsConsistent: false } inconsistent)
-                LogFxe("Log_FxeOpenWarning", item.Name, FxeMessages.Describe(inconsistent.Problem));
+                LogLocalized(UiKeys.Log_FxeOpenWarning, item.Name, FxeMessages.Describe(inconsistent.Problem));
         }
 
-        await new FxeDetailsDialog(details, App.MainWindowRef!.Content.XamlRoot).ShowAsync();
-        LogFxe(details.IsDirty ? "Log_FxeClosedDirty" : "Log_FxeClosed", item.Name);
+        await TransferDialogs.ShowAsync(new FxeDetailsDialog(details, App.MainWindowRef!.Content.XamlRoot));
+        LogLocalized(details.IsDirty ? UiKeys.Log_FxeClosedDirty : UiKeys.Log_FxeClosed, item.Name);
     }
 
     // ── Hooks used by the dialog ─────────────────────────────
 
-    /// <summary>One summary line in transfers.log, in the same format as the USB commands.</summary>
-    internal async Task RecordFxeEditAsync(string path, long bytesWritten, string outcome, TimeSpan duration)
-    {
-        var line = $"{DateTimeOffset.Now:O} | command=fxe-edit | path={path} | bytes={bytesWritten} | outcome={outcome} | duration_ms={duration.TotalMilliseconds:F0}";
-        try
-        {
-            await File.AppendAllTextAsync(_transferLogPath, line + Environment.NewLine);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            LogFxe("Log_FxeLogFileError", ex.Message);
-        }
-    }
-
     /// <summary>Called once the header on disk has been rewritten: refresh the row's icon and date.</summary>
     internal void OnFxeSaved(string path)
     {
-        StatusMessage = LocalizedStrings.Fmt("Msg_FxeSaved", Path.GetFileName(path));
+        StatusMessage = LocalizedStrings.Fmt(UiKeys.Msg_FxeSaved, Path.GetFileName(path));
         var item = PcFiles.FirstOrDefault(f => string.Equals(f.FullPath, path, StringComparison.OrdinalIgnoreCase));
         if (item is null)
             return;
 
         item.DateText = FormatFileDate(File.GetLastWriteTime(path));
-        _ = LoadPcFxeIconsAsync((FileDisplayItem[])[item], CancellationToken.None);
+        StartPcFxeIconLoad(); // supersedes a load that may still hold the old header
     }
 
     // ── Icons in the PC list ─────────────────────────────────
@@ -262,24 +340,18 @@ public partial class MainViewModel
 
     private void ApplyGp32Icon(FileDisplayItem item)
     {
-        if (Gp32HeaderCache.TryGet(item.FullPath, item.SizeBytes, out var header))
+        if (_gp32HeaderCache is { } cache && cache.TryGet(item.FullPath, item.SizeBytes, out var header))
             item.IconSource = FxeIconRenderer.ToBitmap(FxeIconRenderer.ToListBgra(header.Icon), FxeIconRenderer.ListSide);
     }
 
     /// <summary>Remembers the header of a .fxe just copied to or from the GP32 so its icon shows in the GP32 list.</summary>
-    private void RememberGp32Header(string localPath, string gp32Path, long size)
+    private void RememberGp32Header(string gp32Path, byte[] data)
     {
-        if (!localPath.EndsWith(".fxe", StringComparison.OrdinalIgnoreCase))
+        if (!gp32Path.EndsWith(".fxe", StringComparison.OrdinalIgnoreCase) || data.Length < FxeLayout.HeaderSize)
             return;
 
-        try
-        {
-            Gp32HeaderCache.Store(gp32Path, size, FxeReader.ReadHeader(localPath).Raw);
-        }
-        catch (FxeException)
-        {
-            // Not a valid .fxe: nothing to remember.
-        }
+        if (_gp32HeaderCache is { } cache)
+            StoreGp32Header(cache, gp32Path, data.Length, data.AsSpan(0, FxeLayout.HeaderSize));
     }
 
     private static void TryDelete(string path)

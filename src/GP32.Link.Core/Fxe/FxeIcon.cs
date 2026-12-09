@@ -14,6 +14,8 @@ public static class FxeIcon
     public const int Side = 32;
     public const int RawLength = Side * Side;
     public const int BgraLength = Side * Side * 4;
+    public const int PaletteColors = 256;
+    public const int PaletteLength = PaletteColors * 3;
 
     private static readonly byte[] Rgb = LoadPalette();
 
@@ -79,7 +81,7 @@ public static class FxeIcon
     {
         var best = 0;
         var bestDistance = int.MaxValue;
-        for (var i = 0; i < 256; i++)
+        for (var i = 0; i < PaletteColors; i++)
         {
             int dr = r - Rgb[i * 3], dg = g - Rgb[i * 3 + 1], db = b - Rgb[i * 3 + 2];
             var distance = dr * dr + dg * dg + db * db;
@@ -115,8 +117,8 @@ public static class FxeIcon
         if (dibSize < 40 || width != Side || height != Side || planes != 1 || bitsPerPixel != 8 || compression != 0)
             return false;
 
-        var paletteCount = colorsUsed == 0 ? 256 : colorsUsed;
-        if (paletteCount is < 1 or > 256)
+        var paletteCount = colorsUsed == 0 ? PaletteColors : colorsUsed;
+        if (paletteCount is < 1 or > PaletteColors)
             return false;
 
         var paletteStart = 14L + dibSize;
@@ -205,7 +207,7 @@ public static class FxeIcon
     {
         using var stream = typeof(FxeIcon).Assembly.GetManifestResourceStream("gpstd.act")
                            ?? throw new InvalidOperationException("Embedded resource gpstd.act is missing.");
-        var palette = new byte[768];
+        var palette = new byte[PaletteLength];
         stream.ReadExactly(palette);
         return palette;
     }

@@ -1,9 +1,9 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
-using System.IO;
 using System.Runtime.InteropServices;
 using GP32.Link.Core.Fxe;
+using GP32.Link.Core.Localization;
 using Windows.Storage;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
@@ -13,9 +13,6 @@ namespace GP32.Link.WinUI.Services;
 /// <summary>Picks a picture and converts it to the 32x32, 256-colour GP32 icon.</summary>
 internal static class IconImportService
 {
-    private const long MaxFileMegabytes = 20;
-    private const int MaxSide = 8192;
-
     /// <param name="Lossless">True when a BMP already in the GP32 format was copied without any conversion.</param>
     public sealed record Result(byte[] Raw, bool Lossless);
 
@@ -37,33 +34,42 @@ internal static class IconImportService
     {
         try
         {
-            if (new FileInfo(path).Length > MaxFileMegabytes * 1024 * 1024)
-                throw new InvalidDataException(LocalizedStrings.Fmt("Fxe_Err_IconTooBig", MaxFileMegabytes));
+            if (new FileInfo(path).Length > ImageImportPolicy.MaxFileBytes)
+                throw new InvalidDataException(LocalizedStrings.Fmt(UiKeys.Fxe_Err_IconTooBig, ImageImportPolicy.MaxFileMegabytes));
 
+            var data = ReadImageData(path);
             if (path.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase)
-                && FxeIcon.TryFromGp32Bmp(File.ReadAllBytes(path), out var exact))
+                && FxeIcon.TryFromGp32Bmp(data, out var exact))
                 return new Result(exact, Lossless: true);
 
-            return new Result(FxeIcon.FromBgra32(ResizeToBgra(path)), Lossless: false);
+            EnsureSupportedSize(ImageImportPolicy.Preflight(data));
+
+            return new Result(FxeIcon.FromBgra32(ResizeToBgra(data)), Lossless: false);
         }
         catch (InvalidDataException)
         {
             throw;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
-                                       or ExternalException or OutOfMemoryException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new InvalidDataException(LocalizedStrings.Fmt("Fxe_Err_IconRead", ex.Message), ex);
+            throw new InvalidDataException(LocalizedStrings.Fmt(UiKeys.Fxe_Err_IconRead, ex.Message), ex);
+        }
+        catch (Exception ex) when (ex is ArgumentException or ExternalException or OutOfMemoryException)
+        {
+            throw new InvalidDataException(LocalizedStrings.Instance[UiKeys.Fxe_Err_IconNotImage], ex);
         }
     }
 
     // The picture is fitted inside 32x32 keeping its proportions; the margin stays transparent (white once on the palette).
-    private static byte[] ResizeToBgra(string path)
+    private static byte[] ResizeToBgra(byte[] bytes)
     {
-        using var source = new Bitmap(path);
+        // Animated GIFs import frame 0.
+        // GDI+ keeps the stream alive for the lifetime of the bitmap; decode the same snapshot that passed preflight.
+        using var stream = new MemoryStream(bytes, writable: false);
+        using var source = new Bitmap(stream);
         int width = source.Width, height = source.Height;
-        if (width > MaxSide || height > MaxSide)
-            throw new InvalidDataException(LocalizedStrings.Fmt("Fxe_Err_IconDimensions", MaxSide));
+        EnsureSupportedSize(width, height);
+        var orientation = ReadOrientation(source);
 
         using var canvas = new Bitmap(FxeIcon.Side, FxeIcon.Side, PixelFormat.Format32bppArgb);
         using (var graphics = Graphics.FromImage(canvas))
@@ -92,11 +98,60 @@ internal static class IconImportService
         {
             var bgra = new byte[FxeIcon.BgraLength];
             Marshal.Copy(data.Scan0, bgra, 0, bgra.Length);
-            return bgra;
+            return orientation.ApplyToSquareBgra(bgra, FxeIcon.Side);
         }
         finally
         {
             canvas.UnlockBits(data);
+        }
+    }
+
+    private static byte[] ReadImageData(string path)
+    {
+        using var stream = File.OpenRead(path);
+        if (stream.Length > ImageImportPolicy.MaxFileBytes)
+            throw new InvalidDataException(LocalizedStrings.Fmt(UiKeys.Fxe_Err_IconTooBig, ImageImportPolicy.MaxFileMegabytes));
+
+        var data = new byte[(int)stream.Length];
+        stream.ReadExactly(data);
+        return data;
+    }
+
+    private static void EnsureSupportedSize(int width, int height) =>
+        EnsureSupportedSize(ImageImportPolicy.Check(width, height));
+
+    private static void EnsureSupportedSize(ImageSizeProblem problem)
+    {
+        switch (problem)
+        {
+            case ImageSizeProblem.SideTooLarge:
+                throw new InvalidDataException(LocalizedStrings.Fmt(UiKeys.Fxe_Err_IconDimensions, ImageImportPolicy.MaxSide));
+            case ImageSizeProblem.TooManyPixels:
+                throw new InvalidDataException(LocalizedStrings.Fmt(UiKeys.Fxe_Err_IconPixels, ImageImportPolicy.MaxMegapixels));
+            case ImageSizeProblem.Empty:
+                throw new InvalidDataException(LocalizedStrings.Instance[UiKeys.Fxe_Err_IconInvalid]);
+            case ImageSizeProblem.Unreadable:
+                throw new InvalidDataException(LocalizedStrings.Instance[UiKeys.Fxe_Err_IconNotImage]);
+        }
+    }
+
+    private static ImageOrientation ReadOrientation(Image image)
+    {
+        try
+        {
+            const int orientationPropertyId = 0x0112;
+            if (Array.IndexOf(image.PropertyIdList, orientationPropertyId) < 0)
+                return ImageOrientation.FromExif(1);
+
+            var value = image.GetPropertyItem(orientationPropertyId)?.Value;
+            if (value is not { Length: >= 2 })
+                return ImageOrientation.FromExif(1);
+
+            return ImageOrientation.FromExif(value[0] | value[1] << 8);
+        }
+        catch
+        {
+            return ImageOrientation.FromExif(1);
         }
     }
 }

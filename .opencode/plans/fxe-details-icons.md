@@ -1,4 +1,6 @@
-# Piano: icone .fxe nei pannelli e finestra "Dettagli" modificabile
+Stato: implementato (dicembre 2026); il lavoro successivo è tracciato in .opencode/plans/audit.md.
+
+# Piano: icone .fxe nei pannelli e finestra «Dettagli» modificabile
 
 ## Contesto
 

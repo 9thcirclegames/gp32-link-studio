@@ -1,43 +1,43 @@
-; GP32 WinUSB driver INF for Windows 11 x64
-; Replaces the old libusb-win32 driver (VID_0EB6&PID_3232)
-; Install via Zadig (https://zadig.akeo.ie/) selecting WinUSB
-; or manually with pnputil /add-driver
+; The package ships without a signed catalog. Windows 10/11 x64 installs a driver
+; package only when its catalog is signed by a trusted certificate.
+; Supported path: Zadig (libwdi generates and signs its own catalog).
+; Alternative: use Inf2Cat from the WDK, sign the .cat with a test certificate,
+; trust it, run "bcdedit /set testsigning on", reboot, then run
+; "pnputil /add-driver GP32_WinUSB.inf /install". Test signing changes a
+; system-wide driver-signing policy and lowers machine-wide protection. Avoid it
+; on a normal-use machine; prefer Zadig or a throwaway/VM machine. Turn test
+; signing off with "bcdedit /set testsigning off" and reboot again.
+; The app discovers devices via GUID_DEVINTERFACE_USB_DEVICE; the interface GUID
+; below is only for other WinUSB tools.
 
 [Version]
 Signature   = "$Windows NT$"
-Class       = "USBDevice"
-ClassGuid   = {36FC9E60-C465-11CF-8056-444553540000}
-Provider    = "GP32 Link Studio"
+Class       = USBDevice
+ClassGuid   = {88BAE032-5A81-49F0-BC3D-A4FF138216D6}
+Provider    = %ManufacturerName%
 CatalogFile = GP32_WinUSB.cat
-DriverVer   = 01/01/2025, 1.0.0.0
+PnpLockdown  = 1
+DriverVer   = 12/09/2026,1.0.1.0
 
 [Manufacturer]
-%ManufacturerName% = GP32Devices, NTamd64
+%ManufacturerName% = Standard,NTamd64
 
-[GP32Devices.NTamd64]
-%GP32DeviceName% = GP32_WinUSB_Install, USB\VID_0EB6&PID_3232
+[Standard.NTamd64]
+%GP32DeviceName% = USB_Install, USB\VID_0EB6&PID_3232
 
-[GP32_WinUSB_Install.NT]
-CopyFiles = WinUSB_Install_CopyFiles
+[USB_Install]
+Include = winusb.inf
+Needs   = WINUSB.NT
 
-[GP32_WinUSB_Install.NT.HW]
-AddReg = WinUSB_AddReg
+[USB_Install.Services]
+Include = winusb.inf
+Needs   = WINUSB.NT.Services
 
-[GP32_WinUSB_Install.NT.Services]
-AddService = WinUSB, 0x00000002, WinUSB_ServiceInstall
+[USB_Install.HW]
+AddReg = Dev_AddReg
 
-[WinUSB_Install_CopyFiles]
-winusb.sys
-
-[WinUSB_AddReg]
-HKR,,DeviceInterfaceGUIDs,0x00010000,"{29DA192D-5DFF-4C18-8F37-F721E1506853}"
-
-[WinUSB_ServiceInstall]
-DisplayName   = "WinUSB for GP32"
-ServiceType   = 1
-StartType     = 3
-ErrorControl  = 1
-ServiceBinary = %12%\winusb.sys
+[Dev_AddReg]
+HKR,,DeviceInterfaceGUIDs,0x10000,"{29DA192D-5DFF-4C18-8F37-F721E1506853}"
 
 [Strings]
 ManufacturerName = "GP32 Link Studio"

@@ -52,7 +52,7 @@
 
         <!-- App title (drag region for extended title bar) -->
         <Border x:Name="AppTitleBorder" Grid.Row="0" Background="Transparent">
-            <TextBlock x:Name="AppTitle" Text="GP32 Link Studio" VerticalAlignment="Center" Margin="12,0,0,0"
+            <TextBlock x:Name="AppTitle" Text="{Binding L[App_Name]}" VerticalAlignment="Center" Margin="12,0,0,0"
                        FontSize="12" Opacity="0.8"/>
         </Border>
 
@@ -69,6 +69,7 @@
                 <MenuFlyoutItem Text="{Binding L[Menu_InfoSmc]}" Command="{Binding GetInfoCommand}"/>
                 <MenuFlyoutItem Text="{Binding L[Menu_Ids]}" Command="{Binding GetIdsCommand}"/>
                 <MenuFlyoutItem Text="{Binding L[Menu_Run]}" Command="{Binding RunFileCommand}"/>
+                <MenuFlyoutItem Text="{Binding L[Menu_Sync]}" Command="{Binding SyncCommand}"/>
                 <MenuFlyoutItem Text="{Binding L[Menu_EndLink]}" Command="{Binding EndLinkCommand}"/>
                 <MenuFlyoutSeparator/>
                 <ToggleMenuFlyoutItem Text="{Binding L[Menu_UsbDebug]}"
@@ -82,36 +83,49 @@
 
         <!-- Toolbar (plain buttons) -->
         <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="2" Margin="4">
-            <Button Command="{Binding ConnectCommand}" ToolTipService.ToolTip="{Binding L[Tt_Connect]}">
-                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="🔌"/><TextBlock Text="{Binding L[Tb_Connect]}"/></StackPanel>
+            <Button Command="{Binding ConnectCommand}" ToolTipService.ToolTip="{Binding L[Tt_Connect]}"
+                    AutomationProperties.Name="{Binding L[Tb_Connect]}">
+                <StackPanel Orientation="Horizontal" Spacing="4" AutomationProperties.AccessibilityView="Raw"><TextBlock Text="🔌"/><TextBlock Text="{Binding L[Tb_Connect]}"/></StackPanel>
             </Button>
-            <Button Command="{Binding RefreshGp32Command}" ToolTipService.ToolTip="{Binding L[Tt_Refresh]}">
-                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="🔄"/><TextBlock Text="{Binding L[Tb_Refresh]}"/></StackPanel>
-            </Button>
-            <Rectangle Width="1" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,2"/>
-            <Button Command="{Binding UploadCommand}" ToolTipService.ToolTip="{Binding L[Tt_Upload]}">
-                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="⬆"/><TextBlock Text="{Binding L[Tb_Upload]}"/></StackPanel>
-            </Button>
-            <Button Command="{Binding DownloadCommand}" ToolTipService.ToolTip="{Binding L[Tt_Download]}">
-                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="⬇"/><TextBlock Text="{Binding L[Tb_Download]}"/></StackPanel>
+            <Button Command="{Binding RefreshGp32Command}" ToolTipService.ToolTip="{Binding L[Tt_Refresh]}"
+                    AutomationProperties.Name="{Binding L[Tb_Refresh]}">
+                <StackPanel Orientation="Horizontal" Spacing="4" AutomationProperties.AccessibilityView="Raw"><TextBlock Text="🔄"/><TextBlock Text="{Binding L[Tb_Refresh]}"/></StackPanel>
             </Button>
             <Rectangle Width="1" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,2"/>
-            <Button Command="{Binding MkDirCommand}" ToolTipService.ToolTip="{Binding L[Tt_NewFolder]}">
-                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="📁"/><TextBlock Text="{Binding L[Tb_NewFolder]}"/></StackPanel>
+            <Button Command="{Binding UploadCommand}" ToolTipService.ToolTip="{Binding L[Tt_Upload]}"
+                    AutomationProperties.Name="{Binding L[Tb_Upload]}">
+                <StackPanel Orientation="Horizontal" Spacing="4" AutomationProperties.AccessibilityView="Raw"><TextBlock Text="⬆"/><TextBlock Text="{Binding L[Tb_Upload]}"/></StackPanel>
             </Button>
-            <Button Command="{Binding DeleteCommand}" ToolTipService.ToolTip="{Binding L[Tt_Delete]}">
-                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="🗑"/><TextBlock Text="{Binding L[Tb_Delete]}"/></StackPanel>
+            <Button Command="{Binding DownloadCommand}" ToolTipService.ToolTip="{Binding L[Tt_Download]}"
+                    AutomationProperties.Name="{Binding L[Tb_Download]}">
+                <StackPanel Orientation="Horizontal" Spacing="4" AutomationProperties.AccessibilityView="Raw"><TextBlock Text="⬇"/><TextBlock Text="{Binding L[Tb_Download]}"/></StackPanel>
+            </Button>
+            <Button Command="{Binding SyncCommand}" ToolTipService.ToolTip="{Binding L[Tt_Sync]}"
+                    AutomationProperties.Name="{Binding L[Tb_Sync]}">
+                <StackPanel Orientation="Horizontal" Spacing="4" AutomationProperties.AccessibilityView="Raw"><TextBlock Text="⇄"/><TextBlock Text="{Binding L[Tb_Sync]}"/></StackPanel>
             </Button>
             <Rectangle Width="1" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,2"/>
-            <Button Command="{Binding RunFileCommand}" ToolTipService.ToolTip="{Binding L[Tt_Run]}">
-                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="▶"/><TextBlock Text="{Binding L[Tb_Run]}"/></StackPanel>
+            <Button Command="{Binding MkDirCommand}" ToolTipService.ToolTip="{Binding L[Tt_NewFolder]}"
+                    AutomationProperties.Name="{Binding L[Tb_NewFolder]}">
+                <StackPanel Orientation="Horizontal" Spacing="4" AutomationProperties.AccessibilityView="Raw"><TextBlock Text="📁"/><TextBlock Text="{Binding L[Tb_NewFolder]}"/></StackPanel>
             </Button>
-            <Button Command="{Binding EndLinkCommand}" ToolTipService.ToolTip="{Binding L[Tt_End]}">
-                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="⏹"/><TextBlock Text="{Binding L[Tb_End]}"/></StackPanel>
+            <Button Command="{Binding DeleteCommand}" ToolTipService.ToolTip="{Binding L[Tt_Delete]}"
+                    AutomationProperties.Name="{Binding L[Tb_Delete]}">
+                <StackPanel Orientation="Horizontal" Spacing="4" AutomationProperties.AccessibilityView="Raw"><TextBlock Text="🗑"/><TextBlock Text="{Binding L[Tb_Delete]}"/></StackPanel>
             </Button>
             <Rectangle Width="1" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,2"/>
-            <Button Command="{Binding ShowDetailsCommand}" ToolTipService.ToolTip="{Binding L[Tt_Details]}">
-                <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="ℹ"/><TextBlock Text="{Binding L[Tb_Details]}"/></StackPanel>
+            <Button Command="{Binding RunFileCommand}" ToolTipService.ToolTip="{Binding L[Tt_Run]}"
+                    AutomationProperties.Name="{Binding L[Tb_Run]}">
+                <StackPanel Orientation="Horizontal" Spacing="4" AutomationProperties.AccessibilityView="Raw"><TextBlock Text="▶"/><TextBlock Text="{Binding L[Tb_Run]}"/></StackPanel>
+            </Button>
+            <Button Command="{Binding EndLinkCommand}" ToolTipService.ToolTip="{Binding L[Tt_End]}"
+                    AutomationProperties.Name="{Binding L[Tb_End]}">
+                <StackPanel Orientation="Horizontal" Spacing="4" AutomationProperties.AccessibilityView="Raw"><TextBlock Text="⏹"/><TextBlock Text="{Binding L[Tb_End]}"/></StackPanel>
+            </Button>
+            <Rectangle Width="1" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,2"/>
+            <Button Command="{Binding ShowDetailsCommand}" ToolTipService.ToolTip="{Binding L[Tt_Details]}"
+                    AutomationProperties.Name="{Binding L[Tb_Details]}">
+                <StackPanel Orientation="Horizontal" Spacing="4" AutomationProperties.AccessibilityView="Raw"><TextBlock Text="ℹ"/><TextBlock Text="{Binding L[Tb_Details]}"/></StackPanel>
             </Button>
         </StackPanel>
 
@@ -138,7 +152,7 @@
                         </Grid.ColumnDefinitions>
                         <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE188;" VerticalAlignment="Center"/>
                         <AutoSuggestBox Grid.Column="1" Text="{Binding PcCurrentPath, Mode=TwoWay}" PlaceholderText="{Binding L[Pane_PcPlaceholder]}"
-                                        QuerySubmitted="PcPath_QuerySubmitted"/>
+                                        QuerySubmitted="PcPath_QuerySubmitted" AutomationProperties.Name="{Binding L[Pane_PcPlaceholder]}"/>
                     </Grid>
                     <Border Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
                         <Grid x:Name="PcHeaderGrid" Padding="4,1">
@@ -154,7 +168,7 @@
                             </Grid.ColumnDefinitions>
                             <Rectangle Width="16" Height="1" Opacity="0"/>
                             <views:SortableColumnHeader Grid.Column="1" Title="{Binding L[Col_Name]}"
-                                                         SortState="{Binding PcNameSortState}" Tag="Name" Tapped="PcHeader_Tapped"/>
+                                                         SortState="{Binding PcNameSortState}" Tag="Name"/>
                             <views:ResizeHandle Grid.Column="2" Background="Transparent"
                                     PointerPressed="ColumnResizer_PointerPressed"
                                     PointerMoved="ColumnResizer_PointerMoved"
@@ -163,7 +177,7 @@
                                 <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
                             </views:ResizeHandle>
                             <views:SortableColumnHeader Grid.Column="3" Title="{Binding L[Col_Type]}"
-                                                         SortState="{Binding PcTypeSortState}" Tag="Type" Tapped="PcHeader_Tapped"/>
+                                                         SortState="{Binding PcTypeSortState}" Tag="Type"/>
                             <views:ResizeHandle Grid.Column="4" Background="Transparent"
                                     PointerPressed="ColumnResizer_PointerPressed"
                                     PointerMoved="ColumnResizer_PointerMoved"
@@ -172,7 +186,7 @@
                                 <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
                             </views:ResizeHandle>
                             <views:SortableColumnHeader Grid.Column="5" Title="{Binding L[Col_Size]}"
-                                                         SortState="{Binding PcSizeSortState}" Tag="Size" Tapped="PcHeader_Tapped"/>
+                                                         SortState="{Binding PcSizeSortState}" Tag="Size"/>
                             <views:ResizeHandle Grid.Column="6" Background="Transparent"
                                     PointerPressed="ColumnResizer_PointerPressed"
                                     PointerMoved="ColumnResizer_PointerMoved"
@@ -181,10 +195,11 @@
                                 <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
                             </views:ResizeHandle>
                             <views:SortableColumnHeader Grid.Column="7" Title="{Binding L[Col_Date]}"
-                                                         SortState="{Binding PcDateSortState}" Tag="Date" Tapped="PcHeader_Tapped"/>
+                                                         SortState="{Binding PcDateSortState}" Tag="Date"/>
                         </Grid>
                     </Border>
                     <ListView Grid.Row="2" x:Name="PcList"
+                              AutomationProperties.Name="{Binding L[Acc_PcList]}"
                               ItemsSource="{Binding PcFiles}"
                               SelectedItem="{Binding SelectedPcFile, Mode=TwoWay}"
                               SelectionMode="Extended"
@@ -239,10 +254,10 @@
                         </Grid.ColumnDefinitions>
                         <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE8FD;" VerticalAlignment="Center"/>
                         <AutoSuggestBox Grid.Column="1" Text="{Binding Gp32CurrentPath, Mode=TwoWay}" PlaceholderText="{Binding L[Pane_Gp32Placeholder]}"
-                                        QuerySubmitted="Gp32Path_QuerySubmitted"/>
-                        <Border Grid.Column="2" Background="#E81123" CornerRadius="4" Padding="6,2"
+                                        QuerySubmitted="Gp32Path_QuerySubmitted" AutomationProperties.Name="{Binding L[Pane_Gp32Placeholder]}"/>
+                        <Border Grid.Column="2" Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}" BorderBrush="{ThemeResource SystemFillColorCriticalBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2"
                                 Visibility="{Binding OfflineBadgeVisibility}">
-                            <TextBlock Text="{Binding L[Badge_Offline]}" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                            <TextBlock Text="{Binding L[Badge_Offline]}" FontSize="10" FontWeight="Bold" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
                         </Border>
                     </Grid>
                     <Border Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
@@ -257,7 +272,7 @@
                             </Grid.ColumnDefinitions>
                             <Rectangle Width="16" Height="1" Opacity="0"/>
                             <views:SortableColumnHeader Grid.Column="1" Title="{Binding L[Col_Name]}"
-                                                         SortState="{Binding GpNameSortState}" Tag="Name" Tapped="GpHeader_Tapped"/>
+                                                         SortState="{Binding GpNameSortState}" Tag="Name"/>
                             <views:ResizeHandle Grid.Column="2" Background="Transparent"
                                     PointerPressed="ColumnResizer_PointerPressed"
                                     PointerMoved="ColumnResizer_PointerMoved"
@@ -266,7 +281,7 @@
                                 <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
                             </views:ResizeHandle>
                             <views:SortableColumnHeader Grid.Column="3" Title="{Binding L[Col_Type]}"
-                                                         SortState="{Binding GpTypeSortState}" Tag="Type" Tapped="GpHeader_Tapped"/>
+                                                         SortState="{Binding GpTypeSortState}" Tag="Type"/>
                             <views:ResizeHandle Grid.Column="4" Background="Transparent"
                                     PointerPressed="ColumnResizer_PointerPressed"
                                     PointerMoved="ColumnResizer_PointerMoved"
@@ -275,10 +290,11 @@
                                 <Rectangle Width="1" Fill="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
                             </views:ResizeHandle>
                             <views:SortableColumnHeader Grid.Column="5" Title="{Binding L[Col_Size]}"
-                                                         SortState="{Binding GpSizeSortState}" Tag="Size" Tapped="GpHeader_Tapped"/>
+                                                         SortState="{Binding GpSizeSortState}" Tag="Size"/>
                         </Grid>
                     </Border>
                     <ListView Grid.Row="2" x:Name="Gp32List"
+                              AutomationProperties.Name="{Binding L[Acc_Gp32List]}"
                               ItemsSource="{Binding Gp32Files}"
                               SelectedItem="{Binding SelectedGp32File, Mode=TwoWay}"
                               SelectionMode="Extended"
@@ -342,11 +358,12 @@
                          CanDragTabs="False"
                          CanReorderTabs="False">
                     <TabViewItem Header="{Binding L[Tab_Log]}">
-                        <TextBox Text="{Binding LogText, Mode=OneWay}"
-                                 IsReadOnly="True"
+                         <TextBox Text="{Binding LogText, Mode=OneWay}"
+                                  AutomationProperties.Name="{Binding L[Tab_Log]}"
+                                  IsReadOnly="True"
                                  AcceptsReturn="True"
                                  TextWrapping="NoWrap"
-                                 FontFamily="Cascadia Mono"
+                                  FontFamily="{StaticResource MonoFontFamily}"
                                  FontSize="12"
                                  BorderThickness="0"
                                  Padding="8"
@@ -364,13 +381,19 @@
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-            <TextBlock Grid.Column="1" Text="{Binding SmcInfoText}" Foreground="#FF999999" VerticalAlignment="Center"/>
-            <TextBlock Grid.Column="2" Foreground="#FF999999" VerticalAlignment="Center">
+            <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock Grid.Column="1" Text="{Binding SmcInfoText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="2" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center">
                 <Run Text="{Binding StatusSelection, Mode=OneWay}"/>
             </TextBlock>
-            <ProgressBar Grid.Column="3" Value="{Binding ProgressValue}" Maximum="100" Width="160"/>
+            <ProgressBar Grid.Column="3" Value="{Binding ProgressValue}" Maximum="100" Width="160"
+                         AutomationProperties.Name="{Binding L[Acc_Progress]}"/>
+            <Button Grid.Column="4" Command="{Binding CancelBatchCommand}" Visibility="{Binding BatchCancelVisibility}"
+                    Content="{Binding L[Xfer_Cancel]}" Padding="12,2" MinHeight="0"
+                    ToolTipService.ToolTip="{Binding L[Tt_XferCancel]}"/>
         </Grid>
     </Grid>
 </Window>

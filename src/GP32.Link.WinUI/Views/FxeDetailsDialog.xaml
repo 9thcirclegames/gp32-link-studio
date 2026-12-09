@@ -22,7 +22,7 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="FxeMonoStyle" TargetType="TextBlock" BasedOn="{StaticResource FxeValueStyle}">
-            <Setter Property="FontFamily" Value="Cascadia Mono"/>
+            <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}"/>
         </Style>
         <Style x:Key="FxeErrorStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
@@ -75,7 +75,7 @@
                                    TextWrapping="Wrap" IsTextSelectionEnabled="True" FontWeight="SemiBold"/>
                         <TextBox Text="{Binding Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  Visibility="{Binding EditVisibility}"
-                                 MaxLength="32"/>
+                                  MaxLength="{Binding TextMaxLength}"/>
                         <TextBlock Text="{Binding TitleError}" Visibility="{Binding TitleErrorVisibility}"
                                    Style="{StaticResource FxeErrorStyle}"/>
                     </StackPanel>
@@ -86,7 +86,7 @@
                                    TextWrapping="Wrap" IsTextSelectionEnabled="True" FontWeight="SemiBold"/>
                         <TextBox Text="{Binding Author, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  Visibility="{Binding EditVisibility}"
-                                 MaxLength="32"/>
+                                  MaxLength="{Binding TextMaxLength}"/>
                         <TextBlock Text="{Binding AuthorError}" Visibility="{Binding AuthorErrorVisibility}"
                                    Style="{StaticResource FxeErrorStyle}"/>
                     </StackPanel>

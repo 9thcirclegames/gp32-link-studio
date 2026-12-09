@@ -1,11 +1,14 @@
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using GP32.Link.Core;
 using GP32.Link.Core.Fxe;
+using GP32.Link.Core.Logging;
 using GP32.Link.WinUI.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using GP32.Link.Core.Localization;
 
 namespace GP32.Link.WinUI.ViewModels;
 
@@ -26,11 +29,11 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
     private byte[] _originalIcon = new byte[FxeLayout.IconLength];
     private byte[] _currentIcon = new byte[FxeLayout.IconLength];
     private bool _leavingAfterSave;
+    private string _title = "";
+    private string _author = "";
 
     [ObservableProperty] private bool _isEditing;
     [ObservableProperty] private bool _isSaving;
-    [ObservableProperty] private string _title = "";
-    [ObservableProperty] private string _author = "";
     [ObservableProperty] private ImageSource? _iconImage;
     [ObservableProperty] private string _modifiedText;
     [ObservableProperty] private string _statusMessage = "";
@@ -44,9 +47,9 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
         _host = host;
         _source = source;
         _localPath = source == FxeDetailsSource.Pc ? path : null;
-        FileName = fileName;
-        FilePath = path;
-        _modifiedText = modified is { } time ? MainViewModel.FormatFileDate(time) : L["Fxe_NotAvailable"];
+        FileName = UiMessageSanitizer.SanitizeText(fileName);
+        FilePath = UiMessageSanitizer.SanitizeText(path);
+        _modifiedText = modified is { } time ? MainViewModel.FormatFileDate(time) : L[UiKeys.Fxe_NotAvailable];
 
         if (inspection is null)
         {
@@ -68,15 +71,35 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
         TagText = header.ReservedText.Length == 0 ? "-" : header.ReservedText;
         KindText = inspection.IsConsistent
             ? FxeMessages.KindText(inspection.PayloadKind, inspection.PayloadTag)
-            : L["Fxe_NotAvailable"];
+            : L[UiKeys.Fxe_NotAvailable];
 
         if (source == FxeDetailsSource.Gp32)
-            SetStatus(InfoBarSeverity.Informational, L["Fxe_ReadOnlyGp32"]);
+            SetStatus(InfoBarSeverity.Informational, L[UiKeys.Fxe_ReadOnlyGp32]);
         else if (!inspection.IsConsistent)
             SetStatus(InfoBarSeverity.Warning, FxeMessages.Describe(inspection.Problem));
     }
 
     public LocalizedStrings L => LocalizedStrings.Instance;
+
+    public string Title
+    {
+        get => IsEditing ? _title : UiMessageSanitizer.SanitizeText(_title);
+        set
+        {
+            if (SetProperty(ref _title, value))
+                RefreshState();
+        }
+    }
+
+    public string Author
+    {
+        get => IsEditing ? _author : UiMessageSanitizer.SanitizeText(_author);
+        set
+        {
+            if (SetProperty(ref _author, value))
+                RefreshState();
+        }
+    }
 
     public bool HasData { get; }
     public string FileName { get; }
@@ -85,6 +108,7 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
     public string KindText { get; } = "";
     public string KeyText { get; } = "";
     public string TagText { get; } = "";
+    public int TextMaxLength => FxeLayout.NameLength;
 
     public Visibility DataVisibility => HasData ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ViewVisibility => IsEditing ? Visibility.Collapsed : Visibility.Visible;
@@ -94,19 +118,19 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
     public bool CanEdit => _localPath is not null && _isConsistent && !IsSaving;
 
     public string EditToolTip =>
-        _source == FxeDetailsSource.Gp32 ? L["Fxe_EditTipGp32"]
-        : !_isConsistent ? L["Fxe_EditTipInvalid"]
-        : IsEditing ? L["Fxe_EditTipCancel"]
-        : L["Fxe_EditTip"];
+        _source == FxeDetailsSource.Gp32 ? L[UiKeys.Fxe_EditTipGp32]
+        : !_isConsistent ? L[UiKeys.Fxe_EditTipInvalid]
+        : IsEditing ? L[UiKeys.Fxe_EditTipCancel]
+        : L[UiKeys.Fxe_EditTip];
 
-    public string TitleError => FieldError(Title, _originalTitle);
-    public string AuthorError => FieldError(Author, _originalAuthor);
+    public string TitleError => FieldError(_title, _originalTitle);
+    public string AuthorError => FieldError(_author, _originalAuthor);
     public Visibility TitleErrorVisibility => TitleError.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     public Visibility AuthorErrorVisibility => AuthorError.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
     private bool HasChanges =>
-        !string.Equals(Title, _originalTitle, StringComparison.Ordinal)
-        || !string.Equals(Author, _originalAuthor, StringComparison.Ordinal)
+        !string.Equals(_title, _originalTitle, StringComparison.Ordinal)
+        || !string.Equals(_author, _originalAuthor, StringComparison.Ordinal)
         || IconChanged;
 
     private bool IconChanged => !_currentIcon.AsSpan().SequenceEqual(_originalIcon);
@@ -115,33 +139,32 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
 
     public bool CanSave => IsDirty && !IsSaving && TitleError.Length == 0 && AuthorError.Length == 0;
 
-    public string CloseButtonText => IsDirty ? L["Fxe_DiscardClose"] : L["Fxe_Close"];
+    public string CloseButtonText => IsDirty ? L[UiKeys.Fxe_DiscardClose] : L[UiKeys.Fxe_Close];
 
     public void LogOpened() =>
-        _host.LogFxe("Log_FxeOpened", FileName, _originalTitle, _originalAuthor, KindText);
+        _host.LogLocalized(UiKeys.Log_FxeOpened, FileName, _originalTitle, _originalAuthor, KindText);
 
     partial void OnIsEditingChanged(bool value)
     {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Author));
+
         if (!_leavingAfterSave)
         {
             if (value)
             {
-                _host.LogFxe("Log_FxeEditOn", FileName);
+                _host.LogLocalized(UiKeys.Log_FxeEditOn, FileName);
             }
             else
             {
                 var discarded = HasChanges;
                 Revert();
-                _host.LogFxe(discarded ? "Log_FxeEditDiscarded" : "Log_FxeEditOff", FileName);
+                _host.LogLocalized(discarded ? UiKeys.Log_FxeEditDiscarded : UiKeys.Log_FxeEditOff, FileName);
             }
         }
 
         RefreshState();
     }
-
-    partial void OnTitleChanged(string value) => RefreshState();
-
-    partial void OnAuthorChanged(string value) => RefreshState();
 
     partial void OnIsSavingChanged(bool value) => RefreshState();
 
@@ -162,17 +185,17 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
             _currentIcon = result.Raw;
             IconImage = CreateIcon(_currentIcon);
 
-            var message = L[result.Lossless ? "Fxe_IconExact" : "Fxe_IconConverted"];
+            var message = L[result.Lossless ? UiKeys.Fxe_IconExact : UiKeys.Fxe_IconConverted];
             SetStatus(InfoBarSeverity.Informational, message);
-            _host.LogFxe("Log_FxeIconLoaded", fileName, message);
+            _host.LogLocalized(UiKeys.Log_FxeIconLoaded, fileName, message);
             RefreshState();
         }
         catch (Exception ex)
         {
             // Picker, decoder and file errors all end here: a picture that cannot be used must not take the dialog down.
-            var message = ex is InvalidDataException ? ex.Message : LocalizedStrings.Fmt("Fxe_Err_IconRead", ex.Message);
+            var message = ErrorText.Status(ex);
             SetStatus(InfoBarSeverity.Error, message);
-            _host.LogFxe("Log_FxeIconFailed", fileName, message);
+            _host.LogLocalized(UiKeys.Log_FxeIconFailed, fileName, message);
         }
     }
 
@@ -182,7 +205,7 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
         _currentIcon = (byte[])_originalIcon.Clone();
         IconImage = CreateIcon(_currentIcon);
         ClearStatus();
-        _host.LogFxe("Log_FxeIconRestored", FileName);
+        _host.LogLocalized(UiKeys.Log_FxeIconRestored, FileName);
         RefreshState();
     }
 
@@ -198,21 +221,25 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
 
         var path = _localPath;
         var backupDirectory = _host.FxeBackupDirectory;
-        var edit = new FxeHeaderEdit(Title, Author, (byte[])_currentIcon.Clone());
+        // Only what the user changed is sent, so a field edited elsewhere in the meantime is not overwritten with the dialog's stale copy.
+        var edit = new FxeHeaderEdit(
+            string.Equals(_title, _originalTitle, StringComparison.Ordinal) ? null : _title,
+            string.Equals(_author, _originalAuthor, StringComparison.Ordinal) ? null : _author,
+            IconChanged ? (byte[])_currentIcon.Clone() : null);
         var oldTitle = _originalTitle;
         var oldAuthor = _originalAuthor;
 
         IsSaving = true;
-        SetStatus(InfoBarSeverity.Informational, L["Fxe_Saving"]);
+        SetStatus(InfoBarSeverity.Informational, L[UiKeys.Fxe_Saving]);
         var stopwatch = Stopwatch.StartNew();
         try
         {
             var result = await Task.Run(() => FxeHeaderEditor.ApplyInPlace(path, edit, backupDirectory));
             stopwatch.Stop();
 
-            _originalTitle = edit.Title!;
-            _originalAuthor = edit.Author!;
-            _originalIcon = edit.Icon!;
+            _originalTitle = edit.Title ?? _originalTitle;
+            _originalAuthor = edit.Author ?? _originalAuthor;
+            _originalIcon = edit.Icon ?? _originalIcon;
             ModifiedText = MainViewModel.FormatFileDate(File.GetLastWriteTime(path));
             _leavingAfterSave = true;
             IsEditing = false;
@@ -220,16 +247,16 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
 
             if (result.Changed == FxeFields.None)
             {
-                SetStatus(InfoBarSeverity.Informational, L["Fxe_NothingToSave"]);
+                SetStatus(InfoBarSeverity.Informational, L[UiKeys.Fxe_NothingToSave]);
                 return;
             }
 
-            SetStatus(InfoBarSeverity.Success, LocalizedStrings.Fmt("Fxe_Saved", result.BackupPath));
-            _host.LogFxe("Log_FxeSaved", FileName, DescribeChanges(result.Changed, oldTitle, edit.Title!, oldAuthor, edit.Author!),
+            SetStatus(InfoBarSeverity.Success, LocalizedStrings.Fmt(UiKeys.Fxe_Saved, result.BackupPath));
+            _host.LogLocalized(UiKeys.Log_FxeSaved, FileName, DescribeChanges(result.Changed, oldTitle, _originalTitle, oldAuthor, _originalAuthor),
                 result.BackupPath);
-            await _host.RecordFxeEditAsync(
-                path, FxeLayout.EditableEnd - FxeLayout.EditableStart,
-                $"ok changed={result.Changed} backup={result.BackupPath}", stopwatch.Elapsed);
+            await _host.WriteTransferLineAsync(
+                LogCommand.FxeEdit, path, FxeLayout.EditableEnd - FxeLayout.EditableStart,
+                LogOutcome.Ok($"changed={result.Changed} backup={result.BackupPath}"), stopwatch.Elapsed);
             _host.OnFxeSaved(path);
         }
         catch (FxeException ex)
@@ -237,8 +264,9 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
             stopwatch.Stop();
             var message = FxeMessages.Describe(ex);
             SetStatus(InfoBarSeverity.Error, message);
-            _host.LogFxe("Log_FxeSaveFailed", FileName, message);
-            await _host.RecordFxeEditAsync(path, 0, $"error: {ex.Problem}", stopwatch.Elapsed);
+            _host.LogLocalized(UiKeys.Log_FxeSaveFailed, FileName, message);
+            await _host.WriteTransferLineAsync(
+                LogCommand.FxeEdit, path, 0, LogOutcome.Error(ex.Problem.ToString()), stopwatch.Elapsed);
         }
         finally
         {
@@ -250,11 +278,11 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
     {
         var parts = new List<string>();
         if (changed.HasFlag(FxeFields.Title))
-            parts.Add(LocalizedStrings.Fmt("Log_FxeChangeTitle", oldTitle, newTitle));
+            parts.Add(LocalizedStrings.Fmt(UiKeys.Log_FxeChangeTitle, oldTitle, newTitle));
         if (changed.HasFlag(FxeFields.Author))
-            parts.Add(LocalizedStrings.Fmt("Log_FxeChangeAuthor", oldAuthor, newAuthor));
+            parts.Add(LocalizedStrings.Fmt(UiKeys.Log_FxeChangeAuthor, oldAuthor, newAuthor));
         if (changed.HasFlag(FxeFields.Icon))
-            parts.Add(LocalizedStrings.Instance["Log_FxeChangeIcon"]);
+            parts.Add(LocalizedStrings.Instance[UiKeys.Log_FxeChangeIcon]);
         return string.Join("; ", parts);
     }
 
@@ -305,8 +333,7 @@ public sealed partial class FxeDetailsViewModel : ObservableObject
         FxeIconRenderer.ToBitmap(FxeIconRenderer.ToDialogBgra(raw), FxeIconRenderer.DialogSide);
 
     /// <summary>Byte-level sizes get a spelled-out unit; multiples keep the KiB/MiB convention of the file lists.</summary>
-    private static string FormatByteCount(long bytes) =>
-        bytes >= 1024
-            ? MainViewModel.FormatSize(bytes)
-            : LocalizedStrings.Fmt(bytes == 1 ? "Fmt_OneByte" : "Fmt_Bytes", bytes);
+    private static string FormatByteCount(long bytes) => bytes >= ByteUnits.KiB
+        ? UiFormat.Size(bytes, LocalizedStrings.Instance.Culture)
+        : LocalizedStrings.Fmt(bytes == 1 ? UiKeys.Fmt_OneByte : UiKeys.Fmt_Bytes, bytes);
 }

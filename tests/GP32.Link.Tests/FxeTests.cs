@@ -592,6 +592,7 @@ public class FxeHeaderEditorTests
     [InlineData("Snowman \u2603", FxeProblem.TextInvalidChars)]
     [InlineData("tab\there", FxeProblem.TextInvalidChars)]
     [InlineData("nul\0here", FxeProblem.TextInvalidChars)]
+    [InlineData("next\u0085line", FxeProblem.TextInvalidChars)]
     public void Edit_InvalidText_IsRefusedAndTheFileIsUntouched(string text, FxeProblem expected)
     {
         using var dir = new TempDir();
@@ -608,7 +609,7 @@ public class FxeHeaderEditorTests
     [Fact]
     public void Edit_UnchangedTitleWithBytesTheEditorWouldRefuse_IsPreserved()
     {
-        // A Korean title stored as CP949 reads as Latin-1 text with C1 control characters.
+        // A title stored in another code page can read as Latin-1 text with control characters; untouched, it must survive.
         byte[] titleBytes = [0xC7, 0xD1, 0xB1, 0xDB, 0x81, 0x90];
         using var dir = new TempDir();
         var before = FxeFixture.Build(titleBytes: titleBytes);

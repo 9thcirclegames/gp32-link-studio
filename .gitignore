@@ -31,6 +31,14 @@ TestResults/
 # Runtime / debug artifacts
 crash.log
 *.log
+*.binlog
+*.dmp
+
+# Signing keys and driver catalogs
+*.pfx
+*.p12
+*.snk
+driver/*.cat
 
 # OS
 Thumbs.db

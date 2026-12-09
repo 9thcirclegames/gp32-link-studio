@@ -11,6 +11,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GP32.Link.WinUI", "src\GP32.Link.WinUI\GP32.Link.WinUI.csproj", "{A2E52470-BC22-4A64-81A0-86B274010EC8}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gp32Test", "tools\Gp32Test\Gp32Test.csproj", "{E70D3A25-4B16-4F8A-8DA4-76AC20B39F52}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{72C17AB6-B83E-4ABF-9ECF-207CCACD5F90}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -57,11 +61,24 @@ Global
 		{A2E52470-BC22-4A64-81A0-86B274010EC8}.Release|x64.Build.0 = Release|x64
 		{A2E52470-BC22-4A64-81A0-86B274010EC8}.Release|x86.ActiveCfg = Release|x64
 		{A2E52470-BC22-4A64-81A0-86B274010EC8}.Release|x86.Build.0 = Release|x64
+		{E70D3A25-4B16-4F8A-8DA4-76AC20B39F52}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E70D3A25-4B16-4F8A-8DA4-76AC20B39F52}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E70D3A25-4B16-4F8A-8DA4-76AC20B39F52}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{E70D3A25-4B16-4F8A-8DA4-76AC20B39F52}.Debug|x64.Build.0 = Debug|Any CPU
+		{E70D3A25-4B16-4F8A-8DA4-76AC20B39F52}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{E70D3A25-4B16-4F8A-8DA4-76AC20B39F52}.Debug|x86.Build.0 = Debug|Any CPU
+		{E70D3A25-4B16-4F8A-8DA4-76AC20B39F52}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E70D3A25-4B16-4F8A-8DA4-76AC20B39F52}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E70D3A25-4B16-4F8A-8DA4-76AC20B39F52}.Release|x64.ActiveCfg = Release|Any CPU
+		{E70D3A25-4B16-4F8A-8DA4-76AC20B39F52}.Release|x64.Build.0 = Release|Any CPU
+		{E70D3A25-4B16-4F8A-8DA4-76AC20B39F52}.Release|x86.ActiveCfg = Release|Any CPU
+		{E70D3A25-4B16-4F8A-8DA4-76AC20B39F52}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{A2E52470-BC22-4A64-81A0-86B274010EC8} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{E70D3A25-4B16-4F8A-8DA4-76AC20B39F52} = {72C17AB6-B83E-4ABF-9ECF-207CCACD5F90}
 	EndGlobalSection
 EndGlobal

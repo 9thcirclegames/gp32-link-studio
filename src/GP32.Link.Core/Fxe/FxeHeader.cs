@@ -27,6 +27,9 @@ public static class FxeLayout
 
     /// <summary>The XOR mask applied to the stored key.</summary>
     public const byte KeyMask = 0xFF;
+
+    /// <summary>The largest file b2fxec writes (0xC780000, about 208 MB); anything bigger is not a valid .fxe.</summary>
+    public const long MaxFileSize = 0xC780000;
 }
 
 public enum FxeProblem
@@ -44,6 +47,7 @@ public enum FxeProblem
     WriteFailed,
     VerifyFailedRestored,
     VerifyFailedNotRestored,
+    FileChanged,
 }
 
 /// <summary>Failure while reading or editing a .fxe; <see cref="Problem"/> lets the UI pick a localized text.</summary>
@@ -54,11 +58,20 @@ public sealed class FxeException : Exception
     /// <summary>The header copy taken before writing, set when a failed write may have left the file changed.</summary>
     public string? BackupPath { get; }
 
-    public FxeException(FxeProblem problem, string message, Exception? inner = null, string? backupPath = null)
+    /// <summary>The recovery copy containing the original file, when a failed write could not be restored.</summary>
+    public string? RecoveryPath { get; }
+
+    public FxeException(
+        FxeProblem problem,
+        string message,
+        Exception? inner = null,
+        string? backupPath = null,
+        string? recoveryPath = null)
         : base(message, inner)
     {
         Problem = problem;
         BackupPath = backupPath;
+        RecoveryPath = recoveryPath;
     }
 }
 
@@ -123,7 +136,7 @@ public sealed class FxeHeader
     public FxeProblem CheckSizes(long fileLength)
     {
         int key = KeySize, payload = PayloadSize;
-        if (key <= 0 || payload < 0)
+        if (key <= 0 || payload < 0 || fileLength > FxeLayout.MaxFileSize)
             return FxeProblem.InvalidSizes;
         return FxeLayout.HeaderSize + (long)key + payload > fileLength ? FxeProblem.InvalidSizes : FxeProblem.None;
     }

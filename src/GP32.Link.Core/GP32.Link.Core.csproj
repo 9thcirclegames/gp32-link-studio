@@ -4,6 +4,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <WarningsAsErrors>nullable</WarningsAsErrors>
     <LangVersion>latest</LangVersion>
     <AssemblyName>GP32.Link.Core</AssemblyName>
     <RootNamespace>GP32.Link.Core</RootNamespace>
